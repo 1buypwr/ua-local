@@ -1,4 +1,4 @@
-/* UA Local 1.8.2 | Lampa NextGen | GitHub Pages */
+/* UA Local 1.8.3 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -3304,7 +3304,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var el=box.find('.selector.focus')[0]||active;
         if(!el||!box[0].contains(el))return false;
         var node=$(el),tiles=box.find('.ual-tile'),target;
-        var season=box.find('.ual-seasons [aria-pressed=true]')[0];
+        var season=box.find('.ual-seasons [aria-pressed=true]')[0]||box.find('[data-season]')[0];
         var voice=box.find('.ual-voice[aria-pressed=true]')[0];
         var alt=box.find('.ual-alt')[0],vertical=dir==='up'||dir==='down';
         if(!vertical||!node.hasClass('ual-voice'))adjacentVoice.reset();
@@ -3425,10 +3425,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var p=hit.pages[j],series=query.serial||data.items.some(function(it){return it.episode!=null;});
       var groups=[],seasons=[];
       data.items.forEach(function(it){
-        var num=it.season!=null?it.season:data.season!=null?data.season:p.season;
-        var season=series?String(num!=null&&num!==''?num:movie.number_of_seasons===1?'1':''):'';
+        var season='';
+        if(series){
+          [it.season,data.season,p.season].some(function(value){
+            var match=String(value==null?'':value).trim().match(/^(?:(?:сезон|season|s)\s*)?(\d+)$/i);
+            if(!match)return false;
+            season=String(Number(match[1]));
+            return true;
+          });
+          if(!season&&movie.number_of_seasons===1)season='1';
+        }
         var voice=String(it.group||'').trim()||hit.src.name;
-        if(seasons.indexOf(season)<0)seasons.push(season);
+        if(season!==''&&seasons.indexOf(season)<0)seasons.push(season);
         var same=groups.filter(function(g){return g.season===season&&g.voice===voice;});
         // Each film stream gets a button. A series groups only distinct episode numbers.
         var bucket=series&&same.filter(function(g){
@@ -3474,17 +3482,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       pages.forEach(function(p){
         p.seasons.forEach(function(k){if(all.indexOf(k)<0)all.push(k);});
       });
-      function rank(k){return k===''?1e6:k==='0'?1e5:Number(k);}
+      function rank(k){return k==='0'?1e5:Number(k);}
       return all.sort(function(a,b){return rank(a)-rank(b);});
     }
-    function seasonLabel(s){return s==='0'?'Спецвипуски':s||'Без номера';}
+    function seasonLabel(s){return s==='0'?'Спецвипуски':s;}
+    function firstGroup(page){
+      return page.groups.filter(function(g){return g.season===page.seasons[0];})[0]||page.groups[0];
+    }
     function accept(page){
       var first=pages.indexOf(page)<0;
       if(first){
         page.groups.forEach(function(g){g.page=page;g.key=++serialId;});
         pages.push(page);
       }
-      if(!current)current=page.groups.filter(function(g){return g.season===page.seasons[0];})[0];
+      // Prefer a numbered season without moving the cursor during an active selection.
+      if(!current||(!current.season&&page.seasons.length&&!dialog&&!cardTarget))current=firstGroup(page);
     }
     function chooseSeason(s){
       var list=variants(s);
@@ -3525,7 +3537,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         badge(opt,g.height);
       });
       var series=query.serial||current.page.series;
-      var hasSeason=series&&(all.length>1||current.season!=='');
+      var hasSeason=series&&all.length>0;
       if(fromCard){
         var head=container.find('.ual-card-head');
         if(hasSeason&&!head.length){
@@ -3534,7 +3546,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           enter(season,function(el){returnTo=el;grid('season');});
           added=added.add(season);
         }
-        if(hasSeason)head.children().text((current.season==='0'?'Спецвипуски':'Сезон '+(current.season||'без номера'))+' ▾');
+        if(!hasSeason)head.remove();
+        else head.children().text((current.season==='0'?'Спецвипуски':current.season?'Сезон '+current.season:'Сезон')+' ▾');
         container.find('.ual-pending').text(loading?' · Пошук…':'');
       }else{
         var seasonRow=container.find('.ual-seasons');
@@ -3605,7 +3618,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           });
           alternates.splice(alternates.indexOf(row),1);
           accept(page);
-          current=page.groups[0];
+          current=firstGroup(page);
           paintCard();
           grid('voice');
         },results);
@@ -3618,7 +3631,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           '<div class="ual-options"><small>Озвучка</small><div class="ual-choices ual-voices"></div></div>');
         redraw(meta,false);
         if(focus==='episode')return null;
-        return meta.find((focus==='season'?'.ual-seasons':'.ual-voices')+' [aria-pressed=true]')[0];
+        return meta.find((focus==='season'?'.ual-seasons':'.ual-voices')+' [aria-pressed=true]')[0]||meta.find('[data-season]')[0];
       }
       episodeGrid(query.title||page.p.title,m.items,selected,play,close,filters,movie,
         m.season,page.poster,stillCache,page.series,open);
