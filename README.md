@@ -36,6 +36,6 @@ JS містить інтерфейс, адаптери та логіку від�
 
 ## HAOS
 
-[Завантажити UA Local 1.9.0 для HAOS](https://github.com/1buypwr/ua-local/releases/download/v1.9.0/UA-Local-HAOS-1.9.0.zip). Перенесіть вміст папки ua_local до /addons/ua_local/, оновіть магазин додатків і встановіть оновлення. Використовуйте тільки одну копію розширення Lampa.
+[Завантажити UA Local 1.9.0 для HAOS](https://raw.githubusercontent.com/1buypwr/ua-local/main/UA-Local-HAOS-1.9.0.zip). Перенесіть вміст папки ua_local до /addons/ua_local/, оновіть магазин додатків і встановіть оновлення. Використовуйте тільки одну копію розширення Lampa.
 
 Використано бібліотеку з наданого uakino.txt і адаптери за каталогом CakesTwix/cloudstream-extensions-uk. Використовуйте матеріали, на перегляд яких маєте право.
