@@ -1,0 +1,3601 @@
+/* UA Local 1.8.0 | Lampa NextGen | GitHub Pages */
+/* UA Local | бібліотека UAKino з наданого uakino.txt */
+(function () {
+function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
+function _nonIterableRest() { throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); }
+function _iterableToArrayLimit(r, l) { var t = null == r ? null : "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (null != t) { var e, n, i, u, a = [], f = !0, o = !1; try { if (i = (t = t.call(r)).next, 0 === l) { if (Object(t) !== t) return; f = !1; } else for (; !(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = !0); } catch (r) { o = !0, n = r; } finally { try { if (!f && null != t.return && (u = t.return(), Object(u) !== u)) return; } finally { if (o) throw n; } } return a; } }
+function _arrayWithHoles(r) { if (Array.isArray(r)) return r; }
+function _typeof(o) { "@babel/helpers - typeof"; return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function (o) { return typeof o; } : function (o) { return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o; }, _typeof(o); }
+function _regeneratorValues(e) { if (null != e) { var t = e["function" == typeof Symbol && Symbol.iterator || "@@iterator"], r = 0; if (t) return t.call(e); if ("function" == typeof e.next) return e; if (!isNaN(e.length)) return { next: function next() { return e && r >= e.length && (e = void 0), { value: e && e[r++], done: !e }; } }; } throw new TypeError(_typeof(e) + " is not iterable"); }
+function _classCallCheck(a, n) { if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function"); }
+function _defineProperties(e, r) { for (var t = 0; t < r.length; t++) { var o = r[t]; o.enumerable = o.enumerable || !1, o.configurable = !0, "value" in o && (o.writable = !0), Object.defineProperty(e, _toPropertyKey(o.key), o); } }
+function _createClass(e, r, t) { return r && _defineProperties(e.prototype, r), t && _defineProperties(e, t), Object.defineProperty(e, "prototype", { writable: !1 }), e; }
+function _toPropertyKey(t) { var i = _toPrimitive(t, "string"); return "symbol" == _typeof(i) ? i : i + ""; }
+function _toPrimitive(t, e) { if ("object" != _typeof(t) || !t) return t; var r; if ("undefined" != typeof Symbol && void 0 !== (r = t[Symbol.toPrimitive])) { var i = r.call(t, e || "default"); if ("object" != _typeof(i)) return i; throw new TypeError("@@toPrimitive must return a primitive value."); } return ("string" === e ? String : Number)(t); }
+function _createForOfIteratorHelper(r, e) { var t = "undefined" != typeof Symbol && r[Symbol.iterator] || r["@@iterator"]; if (!t) { if (Array.isArray(r) || (t = _unsupportedIterableToArray(r)) || e && r && "number" == typeof r.length) { t && (r = t); var _n = 0, F = function F() {}; return { s: F, n: function n() { return _n >= r.length ? { done: !0 } : { done: !1, value: r[_n++] }; }, e: function e(r) { throw r; }, f: F }; } throw new TypeError("Invalid attempt to iterate non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method."); } var o, a = !0, u = !1; return { s: function s() { t = t.call(r); }, n: function n() { var r = t.next(); return a = r.done, r; }, e: function e(r) { u = !0, o = r; }, f: function f() { try { a || null == t.return || t.return(); } finally { if (u) throw o; } } }; }
+function _unsupportedIterableToArray(r, a) { if (r) { if ("string" == typeof r) return _arrayLikeToArray(r, a); var t = {}.toString.call(r).slice(8, -1); return "Object" === t && r.constructor && (t = r.constructor.name), "Map" === t || "Set" === t ? Array.from(r) : "Arguments" === t || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : void 0; } }
+function _arrayLikeToArray(r, a) { (null == a || a > r.length) && (a = r.length); for (var e = 0, n = Array(a); e < a; e++) n[e] = r[e]; return n; }
+function _regenerator() { var e, t, r = "function" == typeof Symbol ? Symbol : {}, n = r.iterator || "@@iterator", o = r.toStringTag || "@@toStringTag"; function i(r, n, o, i) { var c = n && n.prototype instanceof Generator ? n : Generator, u = Object.create(c.prototype); return _regeneratorDefine2(u, "_invoke", function (r, n, o) { var i, c, u, f = 0, p = o || [], y = !1, G = { p: 0, n: 0, v: e, a: d, f: d.bind(e, 4), d: function d(t, r) { return i = t, c = 0, u = e, G.n = r, a; } }; function d(r, n) { for (c = r, u = n, t = 0; !y && f && !o && t < p.length; t++) { var o, i = p[t], d = G.p, l = i[2]; r > 3 ? (o = l === n) && (u = i[(c = i[4]) ? 5 : (c = 3, 3)], i[4] = i[5] = e) : i[0] <= d && ((o = r < 2 && d < i[1]) ? (c = 0, G.v = n, G.n = i[1]) : d < l && (o = r < 3 || i[0] > n || n > l) && (i[4] = r, i[5] = n, G.n = l, c = 0)); } if (o || r > 1) return a; throw y = !0, n; } return function (o, p, l) { if (f > 1) throw TypeError("Generator is already running"); for (y && 1 === p && d(p, l), c = p, u = l; (t = c < 2 ? e : u) || !y;) { i || (c ? c < 3 ? (c > 1 && (G.n = -1), d(c, u)) : G.n = u : G.v = u); try { if (f = 2, i) { if (c || (o = "next"), t = i[o]) { if (!(t = t.call(i, u))) throw TypeError("iterator result is not an object"); if (!t.done) return t; u = t.value, c < 2 && (c = 0); } else 1 === c && (t = i.return) && t.call(i), c < 2 && (u = TypeError("The iterator does not provide a '" + o + "' method"), c = 1); i = e; } else if ((t = (y = G.n < 0) ? u : r.call(n, G)) !== a) break; } catch (t) { i = e, c = 1, u = t; } finally { f = 1; } } return { value: t, done: y }; }; }(r, o, i), !0), u; } var a = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} t = Object.getPrototypeOf; var c = [][n] ? t(t([][n]())) : (_regeneratorDefine2(t = {}, n, function () { return this; }), t), u = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(c); function f(e) { return Object.setPrototypeOf ? Object.setPrototypeOf(e, GeneratorFunctionPrototype) : (e.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine2(e, o, "GeneratorFunction")), e.prototype = Object.create(u), e; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine2(u, "constructor", GeneratorFunctionPrototype), _regeneratorDefine2(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine2(GeneratorFunctionPrototype, o, "GeneratorFunction"), _regeneratorDefine2(u), _regeneratorDefine2(u, o, "Generator"), _regeneratorDefine2(u, n, function () { return this; }), _regeneratorDefine2(u, "toString", function () { return "[object Generator]"; }), (_regenerator = function _regenerator() { return { w: i, m: f }; })(); }
+function _regeneratorDefine2(e, r, n, t) { var i = Object.defineProperty; try { i({}, "", {}); } catch (e) { i = 0; } _regeneratorDefine2 = function _regeneratorDefine(e, r, n, t) { function o(r, n) { _regeneratorDefine2(e, r, function (e) { return this._invoke(r, n, e); }); } r ? i ? i(e, r, { value: n, enumerable: !t, configurable: !t, writable: !t }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2)); }, _regeneratorDefine2(e, r, n, t); }
+function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
+function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
+(function () {
+  if (!Array.from) Array.from = function (src, fn) {
+    var out = [];
+    if (src && typeof src.length !== 'number' && typeof Symbol !== 'undefined' && src[Symbol.iterator]) {
+      var it = src[Symbol.iterator](),
+        step;
+      while (!(step = it.next()).done) out.push(step.value);
+    } else {
+      for (var i = 0; src && i < src.length; i++) out.push(src[i]);
+    }
+    return fn ? out.map(fn) : out;
+  };
+  if (!String.fromCodePoint) String.fromCodePoint = function (code) {
+    if (code <= 0xffff) return String.fromCharCode(code);
+    code -= 0x10000;
+    return String.fromCharCode(0xd800 + (code >> 10), 0xdc00 + (code & 0x3ff));
+  };
+  var Map = function (Native) {
+    try {
+      var t = new Native();
+      t.set('a', 1);
+      if (typeof t.values === 'function' && typeof t.keys === 'function' && typeof t.forEach === 'function' && Array.from(t.values())[0] === 1) return Native;
+    } catch (e) {}
+    function list(arr) {
+      var i = 0;
+      arr.next = function () {
+        return i < arr.length ? {
+          value: arr[i++],
+          done: false
+        } : {
+          value: undefined,
+          done: true
+        };
+      };
+      return arr;
+    }
+    function M() {
+      this._k = [];
+      this._v = [];
+      this.size = 0;
+    }
+    M.prototype.indexOf = function (k) {
+      for (var i = 0; i < this._k.length; i++) if (this._k[i] === k) return i;
+      return -1;
+    };
+    M.prototype.has = function (k) {
+      return this.indexOf(k) >= 0;
+    };
+    M.prototype.get = function (k) {
+      var i = this.indexOf(k);
+      return i >= 0 ? this._v[i] : undefined;
+    };
+    M.prototype.set = function (k, v) {
+      var i = this.indexOf(k);
+      if (i >= 0) this._v[i] = v;else {
+        this._k.push(k);
+        this._v.push(v);
+        this.size++;
+      }
+      return this;
+    };
+    M.prototype['delete'] = function (k) {
+      var i = this.indexOf(k);
+      if (i < 0) return false;
+      this._k.splice(i, 1);
+      this._v.splice(i, 1);
+      this.size--;
+      return true;
+    };
+    M.prototype.clear = function () {
+      this._k = [];
+      this._v = [];
+      this.size = 0;
+    };
+    M.prototype.keys = function () {
+      return list(this._k.slice());
+    };
+    M.prototype.values = function () {
+      return list(this._v.slice());
+    };
+    M.prototype.entries = function () {
+      var o = [];
+      for (var i = 0; i < this._k.length; i++) o.push([this._k[i], this._v[i]]);
+      return list(o);
+    };
+    M.prototype.forEach = function (fn, self) {
+      var k = this._k.slice(),
+        v = this._v.slice();
+      for (var i = 0; i < k.length; i++) fn.call(self, v[i], k[i], this);
+    };
+    return M;
+  }(typeof window.Map === 'function' ? window.Map : function () {
+    throw new Error('no Map');
+  });
+  var URL = function (Native) {
+    try {
+      if (new Native('https://a.b:81/c?d#e').hostname === 'a.b') return Native;
+    } catch (e) {}
+    function U(href) {
+      var m = String(href).match(/^([a-z][a-z0-9+.-]*:)\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i);
+      if (!m || !m[2]) throw new TypeError('Invalid URL: ' + href);
+      this.protocol = m[1].toLowerCase();
+      this.host = m[2];
+      this.pathname = m[3] || '/';
+      this.search = m[4] && m[4] !== '?' ? m[4] : '';
+      this.hash = m[5] && m[5] !== '#' ? m[5] : '';
+    }
+    Object.defineProperty(U.prototype, 'host', {
+      get: function get() {
+        return this.hostname + (this.port ? ':' + this.port : '');
+      },
+      set: function set(h) {
+        var p = String(h).split(':');
+        this.hostname = p[0].toLowerCase();
+        this.port = p[1] || '';
+      }
+    });
+    Object.defineProperty(U.prototype, 'origin', {
+      get: function get() {
+        return this.protocol + '//' + this.host;
+      }
+    });
+    Object.defineProperty(U.prototype, 'href', {
+      get: function get() {
+        return this.toString();
+      }
+    });
+    U.prototype.toString = function () {
+      return this.protocol + '//' + this.host + (this.pathname || '/') + this.search + this.hash;
+    };
+    return U;
+  }(typeof window.URL === 'function' ? window.URL : function () {
+    throw new Error('no URL');
+  });
+  var UAKinoLib = function () {
+    var __modules = {
+      "lib/client.js": [{
+        "./parse": "lib/parse.js",
+        "./online": "lib/online.js",
+        "./jackett": "lib/jackett.js",
+        "./search": "lib/search.js",
+        "./sources": "lib/sources.js"
+      }, function (module, exports, require) {
+        'use strict';
+        var parse = require('./parse');
+        var _require = require('./online'),
+          createOnline = _require.createOnline;
+        var _require2 = require('./jackett'),
+          toJackett = _require2.toJackett;
+        var _require3 = require('./search'),
+          searchDle = _require3.searchDle;
+        var _require4 = require('./sources'),
+          SOURCES = _require4.SOURCES;
+        function createClient(_ref) {
+          var source = _ref.source,
+            host = _ref.host,
+            fetchText = _ref.fetchText,
+            _ref$maxPages = _ref.maxPages,
+            maxPages = _ref$maxPages === void 0 ? 5 : _ref$maxPages;
+          source = source || SOURCES[0];
+          host = String(host || source.host).replace(/\/+$/, '');
+          var searches = new Map();
+          var pages = new Map();
+          var searchResponses = new Map();
+          function searchFetch(url, o) {
+            var key = (o && o.method || 'GET') + ' ' + url + ' ' + (o && o.body || '');
+            if (searchResponses.has(key)) return searchResponses.get(key);
+            if (searchResponses.size >= 30) searchResponses.delete(searchResponses.keys().next().value);
+            var p = fetchText(url, o);
+            searchResponses.set(key, p);
+            p.catch(function () {
+              if (searchResponses.get(key) === p) searchResponses.delete(key);
+            });
+            return p;
+          }
+          function searchSite(_x) {
+            return _searchSite.apply(this, arguments);
+          }
+          function _searchSite() {
+            _searchSite = _asyncToGenerator(_regenerator().m(function _callee(query) {
+              var q, key, p;
+              return _regenerator().w(function (_context) {
+                while (1) switch (_context.n) {
+                  case 0:
+                    q = String(query || '').trim();
+                    if (!(q.length < 2)) {
+                      _context.n = 1;
+                      break;
+                    }
+                    return _context.a(2, []);
+                  case 1:
+                    key = q.toLowerCase();
+                    if (!searches.has(key)) {
+                      _context.n = 2;
+                      break;
+                    }
+                    return _context.a(2, searches.get(key));
+                  case 2:
+                    if (searches.size >= 30) searches.delete(searches.keys().next().value);
+                    p = searchDle(host, q, searchFetch, source);
+                    searches.set(key, p);
+                    p.catch(function () {
+                      if (searches.get(key) === p) searches.delete(key);
+                    });
+                    return _context.a(2, p);
+                }
+              }, _callee);
+            }));
+            return _searchSite.apply(this, arguments);
+          }
+          function page(_x2) {
+            return _page.apply(this, arguments);
+          }
+          function _page() {
+            _page = _asyncToGenerator(_regenerator().m(function _callee2(url) {
+              var _t, _t2, _t3;
+              return _regenerator().w(function (_context2) {
+                while (1) switch (_context2.n) {
+                  case 0:
+                    if (pages.has(url)) {
+                      _context2.n = 2;
+                      break;
+                    }
+                    _t = pages;
+                    _t2 = url;
+                    _t3 = parse;
+                    _context2.n = 1;
+                    return fetchText(url, {});
+                  case 1:
+                    _t.set.call(_t, _t2, _t3.parsePage.call(_t3, _context2.v, url, host));
+                  case 2:
+                    return _context2.a(2, pages.get(url));
+                }
+              }, _callee2);
+            }));
+            return _page.apply(this, arguments);
+          }
+          function torrents(_x3) {
+            return _torrents.apply(this, arguments);
+          }
+          function _torrents() {
+            _torrents = _asyncToGenerator(_regenerator().m(function _callee3(_ref2) {
+              var _ref2$title, title, _ref2$original, original, _ref2$query, query, _ref2$year, year, variants, titles, found, lastError, _iterator, _step, q, _iterator2, _step2, item, list, relevant, loaded, out, y, yearOf, _t4, _t5, _t6;
+              return _regenerator().w(function (_context3) {
+                while (1) switch (_context3.p = _context3.n) {
+                  case 0:
+                    _ref2$title = _ref2.title, title = _ref2$title === void 0 ? '' : _ref2$title, _ref2$original = _ref2.original, original = _ref2$original === void 0 ? '' : _ref2$original, _ref2$query = _ref2.query, query = _ref2$query === void 0 ? '' : _ref2$query, _ref2$year = _ref2.year, year = _ref2$year === void 0 ? null : _ref2$year;
+                    variants = parse.titleVariants([title, original, query]);
+                    titles = variants.match;
+                    if (titles.length) {
+                      _context3.n = 1;
+                      break;
+                    }
+                    return _context3.a(2, []);
+                  case 1:
+                    found = new Map();
+                    lastError = null;
+                    _iterator = _createForOfIteratorHelper(variants.search);
+                    _context3.p = 2;
+                    _iterator.s();
+                  case 3:
+                    if ((_step = _iterator.n()).done) {
+                      _context3.n = 8;
+                      break;
+                    }
+                    q = _step.value;
+                    _context3.p = 4;
+                    _t4 = _createForOfIteratorHelper;
+                    _context3.n = 5;
+                    return searchSite(q);
+                  case 5:
+                    _iterator2 = _t4(_context3.v);
+                    try {
+                      for (_iterator2.s(); !(_step2 = _iterator2.n()).done;) {
+                        item = _step2.value;
+                        if (!found.has(item.id)) found.set(item.id, Object.assign({}, item, {
+                          score: parse.scoreTitle(item, titles)
+                        }));
+                      }
+                    } catch (err) {
+                      _iterator2.e(err);
+                    } finally {
+                      _iterator2.f();
+                    }
+                    _context3.n = 7;
+                    break;
+                  case 6:
+                    _context3.p = 6;
+                    _t5 = _context3.v;
+                    lastError = _t5;
+                  case 7:
+                    _context3.n = 3;
+                    break;
+                  case 8:
+                    _context3.n = 10;
+                    break;
+                  case 9:
+                    _context3.p = 9;
+                    _t6 = _context3.v;
+                    _iterator.e(_t6);
+                  case 10:
+                    _context3.p = 10;
+                    _iterator.f();
+                    return _context3.f(10);
+                  case 11:
+                    if (!(!found.size && lastError)) {
+                      _context3.n = 12;
+                      break;
+                    }
+                    throw lastError;
+                  case 12:
+                    list = Array.from(found.values()).sort(function (a, b) {
+                      return b.score - a.score;
+                    });
+                    relevant = list.filter(function (c) {
+                      return c.score >= 40;
+                    });
+                    if (relevant.length) list = relevant;
+                    list = list.slice(0, maxPages);
+                    _context3.n = 13;
+                    return Promise.all(list.map(function (c) {
+                      return page(c.url).catch(function () {
+                        return null;
+                      });
+                    }));
+                  case 13:
+                    loaded = _context3.v;
+                    out = [];
+                    loaded.forEach(function (p) {
+                      if (!p) return;
+                      p.torrents.forEach(function (t) {
+                        var r = toJackett({
+                          page: p,
+                          torrent: t,
+                          meta: null,
+                          peers: null
+                        }, '');
+                        r.Link = t.url;
+                        out.push(r);
+                      });
+                    });
+                    if (year) {
+                      y = Number(year);
+                      yearOf = function yearOf(r) {
+                        var m = r.Title.match(/\((\d{4})\)/);
+                        return m ? Number(m[1]) : y;
+                      };
+                      out.sort(function (a, b) {
+                        return Math.abs(yearOf(a) - y) - Math.abs(yearOf(b) - y);
+                      });
+                    }
+                    return _context3.a(2, out);
+                }
+              }, _callee3, null, [[4, 6], [2, 9, 10, 11]]);
+            }));
+            return _torrents.apply(this, arguments);
+          }
+          return {
+            host: host,
+            source: source,
+            searchSite: searchSite,
+            torrents: torrents,
+            online: createOnline({
+              host: host,
+              fetchText: fetchText,
+              searchSite: searchSite,
+              name: source.name,
+              anyPlayer: true
+            })
+          };
+        }
+        module.exports = {
+          createClient: createClient,
+          SOURCES: SOURCES
+        };
+      }],
+      "lib/parse.js": [{}, function (module, exports, require) {
+        'use strict';
+        var ENTITIES = {
+          amp: '&',
+          lt: '<',
+          gt: '>',
+          quot: '"',
+          apos: "'",
+          nbsp: ' ',
+          laquo: '«',
+          raquo: '»',
+          ndash: '–',
+          mdash: '—',
+          hellip: '…'
+        };
+        function decodeEntities(s) {
+          return String(s || '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, function (m, e) {
+            if (e[0] === '#') {
+              var code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+              return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+            }
+            var v = ENTITIES[e.toLowerCase()];
+            return v === undefined ? m : v;
+          });
+        }
+        function stripTags(s) {
+          return decodeEntities(String(s || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+        }
+        function safeDecode(s) {
+          try {
+            return decodeURIComponent(s);
+          } catch (e) {
+            return s;
+          }
+        }
+        function absoluteUrl(href, host) {
+          if (!href) return '';
+          var url = decodeEntities(href.trim());
+          if (url.indexOf('//') === 0) url = 'https:' + url;else if (!/^https?:\/\//i.test(url)) url = host.replace(/\/+$/, '') + '/' + url.replace(/^\/+/, '');
+          try {
+            var u = new URL(url);
+            u.pathname = u.pathname.split('/').map(function (p) {
+              return encodeURIComponent(safeDecode(p));
+            }).join('/');
+            return u.toString();
+          } catch (e) {
+            return '';
+          }
+        }
+        function localize(url, host) {
+          try {
+            var u = new URL(url);
+            var h = new URL(host);
+            var a = u.hostname.replace(/^www\./, '');
+            if (a === h.hostname.replace(/^www\./, '')) return u.toString();
+            if (!/(^|\.)uakino\.[a-z]+$/i.test(a)) return '';
+            u.protocol = h.protocol;
+            u.host = h.host;
+            return u.toString();
+          } catch (e) {
+            return '';
+          }
+        }
+        var NEWS_RE = /\/(\d+)-[^/]*\.html$/;
+        function newsId(url) {
+          try {
+            var m = new URL(url).pathname.match(NEWS_RE);
+            return m ? m[1] : null;
+          } catch (e) {
+            return null;
+          }
+        }
+        function attr(tag, name) {
+          var m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+          return m ? m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] : null;
+        }
+        function cardTitle(tag, inner) {
+          var clean = function clean(t) {
+            var v = decodeEntities(t || '').replace(/\s+(онлайн|дивитис[ья]|смотреть)(\s.*)?$/i, '').replace(/\s+/g, ' ').trim();
+            return /^(дивитис[ья]|смотреть|watch|play|детальніше|більше)$/i.test(v) ? '' : v;
+          };
+          var heading = inner.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i);
+          if (heading && stripTags(heading[1])) return clean(stripTags(heading[1]));
+          if (attr(tag, 'title')) return clean(attr(tag, 'title'));
+          var img = inner.match(/<img\b[^>]*>/i);
+          var alt = img ? attr(img[0], 'alt') || attr(img[0], 'title') : '';
+          if (alt && !/постер|poster/i.test(alt)) return clean(alt);
+          return clean(stripTags(inner));
+        }
+        function parseList(html, host, linkRe) {
+          var found = new Map();
+          var re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+          var m;
+          while (m = re.exec(html)) {
+            var href = attr(m[0], 'href');
+            if (!href) continue;
+            var url = localize(absoluteUrl(href, host), host);
+            if (!url) continue;
+            var id = void 0;
+            if (linkRe) {
+              var path = new URL(url).pathname;
+              id = linkRe.test(path) ? path : null;
+            } else {
+              id = newsId(url);
+            }
+            if (!id) continue;
+            var cls = attr(m[0], 'class') || '';
+            var title = cardTitle(m[0], m[2]);
+            var item = found.get(id) || {
+              id: id,
+              url: url,
+              title: '',
+              poster: ''
+            };
+            if (title && (!item.title || /movie-title|title/.test(cls))) item.title = title;
+            if (!item.poster) {
+              var img = m[2].match(/<img\b[^>]*>/i) || html.slice(re.lastIndex, re.lastIndex + 400).split(/<a\b/i)[0].match(/<img\b[^>]*>/i);
+              if (img) {
+                var src = attr(img[0], 'data-src') || attr(img[0], 'src');
+                if (src) item.poster = absoluteUrl(src, host);
+              }
+            }
+            if (!item.original) {
+              var after = html.slice(re.lastIndex, re.lastIndex + 600).split(/<a\b/i)[0];
+              var orig = after.match(/class=["'][^"']*(oname|original|orig-title|origintitle)[^"']*["'][^>]*>([\s\S]*?)<\//i);
+              if (orig && stripTags(orig[2])) item.original = stripTags(orig[2]);
+            }
+            found.set(id, item);
+          }
+          return Array.from(found.values()).filter(function (i) {
+            return i.title;
+          });
+        }
+        function parseYear(html) {
+          var ld = html.match(/"dateCreated"\s*:\s*"((?:19|20)\d{2})/);
+          if (ld) return Number(ld[1]);
+          var text = stripTags(html);
+          var m = text.match(/(?:Р(?:ік|ок|од)(?: виходу| выхода)?|Прем['ʼ’]?єра)\s*:\s*((?:19|20)\d{2})/i);
+          if (m) return Number(m[1]);
+          var title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+          var t = title.match(/(?:^|\D)((?:19|20)\d{2})(?!\d)/);
+          return t ? Number(t[1]) : null;
+        }
+        function parsePage(html, url, host) {
+          var h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+          var og = html.match(/<meta[^>]+property=["']og:title["'][^>]*>/i);
+          var title = h1 ? stripTags(h1[1]) : '';
+          if (!title && og) title = decodeEntities(attr(og[0], 'content') || '').trim();
+          var orig = html.match(/class=["'][^"']*origintitle[^"']*["'][^>]*>([\s\S]*?)<\/(?:span|div|h2|p)>/i);
+          var original = orig ? stripTags(orig[1]) : '';
+          var year = parseYear(html);
+          if (!year) {
+            var t = (title + ' ' + original).match(/\((19|20)\d{2}\)/);
+            if (t) year = Number(t[0].slice(1, 5));
+          }
+          var ogImg = html.match(/<meta[^>]+property=["']og:image["'][^>]*>/i);
+          var poster = ogImg ? absoluteUrl(attr(ogImg[0], 'content'), host) : '';
+          var torrents = new Map();
+          var re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+          var m;
+          while (m = re.exec(html)) {
+            var href = attr(m[0], 'href');
+            if (!href || !/\/torrent\/\d+\//i.test(href)) continue;
+            var link = localize(absoluteUrl(href, host), host);
+            if (!link || torrents.has(link)) continue;
+            var path = new URL(link).pathname;
+            var tid = path.match(/\/torrent\/(\d+)\//)[1];
+            var file = safeDecode(path.split('/').pop()).replace(/\.torrent$/i, '').trim();
+            torrents.set(link, {
+              id: tid,
+              url: link,
+              name: file || stripTags(m[2]),
+              label: stripTags(m[2])
+            });
+          }
+          var loose = /(["'])((?:https?:)?\/\/[^"'<>\s]*?\/torrent\/\d+\/[^"'<>]*?\.torrent|\/torrent\/\d+\/[^"'<>]*?\.torrent)\1/gi;
+          while (m = loose.exec(html)) {
+            var _link = localize(absoluteUrl(m[2], host), host);
+            if (!_link || torrents.has(_link)) continue;
+            var _path = new URL(_link).pathname;
+            var _tid = _path.match(/\/torrent\/(\d+)\//)[1];
+            torrents.set(_link, {
+              id: _tid,
+              url: _link,
+              name: safeDecode(_path.split('/').pop()).replace(/\.torrent$/i, '').trim(),
+              label: ''
+            });
+          }
+          return {
+            id: newsId(url),
+            url: url,
+            title: title,
+            original: original,
+            year: year,
+            poster: poster,
+            torrents: Array.from(torrents.values())
+          };
+        }
+        function parseSitemap(xml) {
+          var out = [];
+          var re = /<loc>\s*([\s\S]*?)\s*<\/loc>/gi;
+          var m;
+          while (m = re.exec(xml)) out.push(decodeEntities(m[1].replace(/^<!\[CDATA\[|\]\]>$/g, '')));
+          return out;
+        }
+        function normalizeTitle(s) {
+          return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[ʼ’'`]/g, '').replace(/[^0-9a-z\u00c0-\u024f\u0400-\u04ff]+/g, ' ').trim();
+        }
+        function baseTitle(s) {
+          var n = normalizeTitle(s);
+          var cut = n.replace(/\s*((\d+\s*)+сезон|сезон\s*\d+|season\s*\d+|\d+(st|nd|rd|th)?\s*season).*$/, '').trim();
+          var noYear = cut.replace(/\b(19|20)\d{2}\b/g, ' ').replace(/\s+/g, ' ').trim();
+          return noYear || cut || n;
+        }
+        function altNames(item) {
+          var names = String(item.title || '').split(/\s+\/\s+/);
+          if (item.original) names.push(item.original);
+          return names.filter(Boolean);
+        }
+        function scoreTitle(item, titles) {
+          var qs = titles.map(baseTitle).filter(Boolean);
+          var best = 0;
+          var _iterator3 = _createForOfIteratorHelper(altNames(item)),
+            _step3;
+          try {
+            var _loop = function _loop() {
+              var name = _step3.value;
+              var b = baseTitle(name);
+              if (!b) return 1;
+              var _iterator4 = _createForOfIteratorHelper(qs),
+                _step4;
+              try {
+                for (_iterator4.s(); !(_step4 = _iterator4.n()).done;) {
+                  var q = _step4.value;
+                  var s = 0;
+                  if (b === q) s = 100;else if ((' ' + b + ' ').indexOf(' ' + q + ' ') >= 0) s = 50;else if ((' ' + q + ' ').indexOf(' ' + b + ' ') >= 0 && b.length > 3) s = 40;else {
+                    var words = q.split(' ').filter(function (w) {
+                      return w.length > 2;
+                    });
+                    var hit = words.filter(function (w) {
+                      return (' ' + b + ' ').indexOf(' ' + w + ' ') >= 0;
+                    }).length;
+                    if (words.length) s = Math.round(hit / words.length * 30);
+                  }
+                  best = Math.max(best, s);
+                }
+              } catch (err) {
+                _iterator4.e(err);
+              } finally {
+                _iterator4.f();
+              }
+            };
+            for (_iterator3.s(); !(_step3 = _iterator3.n()).done;) {
+              if (_loop()) continue;
+            }
+          } catch (err) {
+            _iterator3.e(err);
+          } finally {
+            _iterator3.f();
+          }
+          return best;
+        }
+        function yearOf(item) {
+          var m = String(item.title || '').match(/\((19|20)\d{2}\)/) || String(item.url || '').match(/[-_/]((19|20)\d{2})(?:[-_.][a-z]*)?\.html$/);
+          return m ? Number(m[0].replace(/\D/g, '').slice(0, 4)) : null;
+        }
+        function pageMeta(html, url) {
+          var type = null;
+          var genre = stripTags((html.match(/(Жанр|Тип)\s*:?\s*(<[^>]*>\s*)*[^<]{0,40}/i) || [''])[0]);
+          var title = stripTags((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
+          var gm = html.match(/class=["'][^"']*pmovie__genres[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+          var genres = gm ? stripTags(gm[1]) : null;
+          if (/\/(serials?|serialy|multserial[a-z]*|seriesss?|series|tv)(\/|-)|sezon|season/i.test(url || '')) type = 'serial';else if (/\/(films?|filmy|filmss|movies?)(\/|-)|\/movie-/i.test(url || '')) type = 'film';else if (/:\s*(мульт)?серіал|:\s*аніме-серіал/i.test(genre)) type = 'serial';else if (/:\s*(мульт)?фільм/i.test(genre)) type = 'film';else if (genres !== null) type = /повнометраж|аніме[\s-]*фільм/i.test(genres) ? 'film' : 'serial';else if (/^\s*(мульт)?серіал/i.test(title)) type = 'serial';else if (/^\s*(мульт)?фільм/i.test(title)) type = 'film';else if (/сезон|серії|серія|season/i.test(title)) type = 'serial';else if (/"@type"\s*:\s*"TVSeries"/.test(html)) type = 'serial';else if (/"@type"\s*:\s*"Movie"/.test(html)) type = 'film';
+          return {
+            type: type,
+            year: parseYear(html)
+          };
+        }
+        function pageNames(html) {
+          var out = [];
+          var add = function add(t) {
+            String(t || '').split(/\s+\/\s+/).forEach(function (n) {
+              n = decodeEntities(stripTags(n)).replace(/\s+/g, ' ').trim();
+              if (n && n.length < 120 && out.indexOf(n) < 0) out.push(n);
+            });
+          };
+          var m;
+          var cls = /<(div|span|h2|h3|p)\b[^>]*class=["'][^"']*(original-title|oname|orig-title|title-original|alt-title|header-subtitle|foriginal)[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi;
+          while (m = cls.exec(html)) add(m[3]);
+          var h1 = html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+          if (h1) add(stripTags(h1[1]).replace(/\s+(дивит[иь]с[яь]|смотреть)(\s.*)?$/i, ''));
+          var field = />\s*(Оригінальна\s+назва|Назва\s+англійською|Англійська\s+назва|Оригінал|Original\s+title)\s*:\s*(?:<[^>]*>\s*)*([^<]{2,120})/gi;
+          while (m = field.exec(html)) add(m[2]);
+          var inText = /оригінальна\s+назва\s*[:—-]?\s*(?:&quot;|&laquo;|["«„“])([^"»“”&<]{2,120})(?:&quot;|&raquo;|["»“”])/gi;
+          while (m = inText.exec(html)) add(m[1]);
+          var share = /twitter\.com\/intent\/tweet\?text=([^"&]+?)(?:%20|\s)https?:/i.exec(html);
+          if (share) {
+            var t = share[1];
+            try {
+              t = decodeURIComponent(t);
+            } catch (e) {}
+            add(t);
+          }
+          return out;
+        }
+        function isRussian(t) {
+          t = String(t || '');
+          if (/[ыэъё]/i.test(t)) return true;
+          return /[а-я]/i.test(t) && !/[іїєґ]/i.test(t) && /[а-я](ая|ое|ые|ой|ого|ую|ться)(?![а-я])/i.test(t);
+        }
+        function titleVariants(list) {
+          var all = [];
+          var add = function add(t) {
+            t = String(t || '').trim();
+            if (t && all.indexOf(t) < 0) all.push(t);
+          };
+          list.forEach(function (t) {
+            var short = String(t || '').replace(/\s*[([][^)\]]*[)\]]\s*/g, ' ').replace(/\s+/g, ' ').trim();
+            add(short);
+            add(t);
+          });
+          var cjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+          var search = all.filter(function (t) {
+            return !cjk.test(t) && !isRussian(t);
+          });
+          return {
+            match: all,
+            search: (search.length ? search : all.filter(function (t) {
+              return !cjk.test(t);
+            })).slice(0, 4)
+          };
+        }
+        module.exports = {
+          titleVariants: titleVariants,
+          isRussian: isRussian,
+          pageMeta: pageMeta,
+          pageNames: pageNames,
+          scoreTitle: scoreTitle,
+          baseTitle: baseTitle,
+          altNames: altNames,
+          yearOf: yearOf,
+          decodeEntities: decodeEntities,
+          stripTags: stripTags,
+          absoluteUrl: absoluteUrl,
+          localize: localize,
+          newsId: newsId,
+          parseList: parseList,
+          parsePage: parsePage,
+          parseSitemap: parseSitemap,
+          normalizeTitle: normalizeTitle
+        };
+      }],
+      "lib/online.js": [{
+        "./parse": "lib/parse.js"
+      }, function (module, exports, require) {
+        'use strict';
+        var parse = require('./parse');
+        var PLAYER_HOSTS = /(^|\.)(ashdi\.vip|api\.ortified\.ws|api\.datavex\.ws|tortuga\.[a-z]+|zetvideo\.net|[a-z0-9-]*hdvb[a-z0-9-]*\.[a-z]+|uakino\.[a-z]+)$/i;
+        var PLAYER_URL = /(?:https?:)?\/\/(?:[a-z0-9-]+\.)*(?:ashdi\.vip|api\.ortified\.ws|api\.datavex\.ws|tortuga\.[a-z]+|zetvideo\.net|[a-z0-9-]*hdvb[a-z0-9-]*\.[a-z]+)\/[^"'\s<>\\]+/gi;
+        function attr(tag, name) {
+          var m = tag.match(new RegExp('\\s' + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i'));
+          return m ? parse.decodeEntities(m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4]) : null;
+        }
+        function absolute(url, host) {
+          if (!url) return '';
+          url = url.trim();
+          if (url.indexOf('//') === 0) return 'https:' + url;
+          if (/^https?:\/\//i.test(url)) return url;
+          return host.replace(/\/+$/, '') + '/' + url.replace(/^\/+/, '');
+        }
+        function noPlayerButTrailer(players) {
+          return !players.iframes.length && (players.trailer || players.seen.length > 0 && players.seen.every(function (h) {
+            return /youtube|youtu\.be|^stat\.hdvb/i.test(h);
+          }));
+        }
+        var DIAG_BIG = 60000;
+        function diagSnippet(html, big) {
+          html = String(html || '');
+          if (big) return html.slice(0, DIAG_BIG);
+          if (html.length <= 8000) return html;
+          var m = html.search(/<iframe|playerjs|new\s+Playerjs|playlists-ajax|data-src=["'][^"']*(ashdi|hdvb|zetvideo|tortuga)|player/i);
+          var body = html.search(/<body/i);
+          var at = m >= 0 ? Math.max(0, m - 1500) : body >= 0 ? body : 0;
+          return html.slice(at, at + 8000);
+        }
+        function seasonOf(s) {
+          if (/\d+\s*[-–]\s*\d+[\s_-]*(сезон|sezon)/i.test(String(s || ''))) return null;
+          var m = String(s || '').match(/(?:сезон|season|sezon)[\s_-]*(\d+)|(\d+)(?:st|nd|rd|th)?[\s_-]*(?:сезон|sezon|season)/i);
+          return m ? Number(m[1] || m[2]) : null;
+        }
+        function urlSeason(url) {
+          var n = seasonOf(url);
+          return n && n < 10 ? n : null;
+        }
+        function episodeOf(s) {
+          var m = String(s || '').match(/(\d+)\s*(?:сері|серия|епізод|episode)|(?:сері[яї]|серия|епізод|episode)\s*(\d+)|^\s*(\d+)\b/i);
+          return m ? Number(m[1] || m[2] || m[3]) : null;
+        }
+        function parsePlayers(html, host, anyHost) {
+          var playlist = null;
+          var ajax = html.match(/<div\b[^>]*class=["'][^"']*playlists-ajax[^"']*["'][^>]*>/i);
+          if (ajax) {
+            var newsId = attr(ajax[0], 'data-news_id');
+            if (newsId) playlist = {
+              newsId: newsId,
+              xfield: attr(ajax[0], 'data-xfname') || 'playlist'
+            };
+          }
+          var iframes = [];
+          var seen = [];
+          var skip = function skip(src) {
+            return /youtube|trailer|\.(js|css|png|jpe?g|webp|gif|svg|ico)(\?|$)/i.test(src);
+          };
+          var trailer = false;
+          var add = function add(src) {
+            if (!src || iframes.indexOf(src) >= 0) return;
+            if (skip(src)) {
+              if (/youtube|youtu\.be|trailer/i.test(src)) trailer = true;
+              return;
+            }
+            iframes.push(src);
+          };
+          var re = /<iframe\b[^>]*>/gi;
+          var m;
+          while (m = re.exec(html)) {
+            var src = absolute(attr(m[0], 'src') || attr(m[0], 'data-src') || '', host);
+            if (!src) continue;
+            try {
+              var h = new URL(src).hostname;
+              if (seen.indexOf(h) < 0) seen.push(h);
+              if (!anyHost && !PLAYER_HOSTS.test(h) && h !== new URL(host).hostname) continue;
+            } catch (e) {
+              continue;
+            }
+            add(src);
+          }
+          var loose = html.match(PLAYER_URL) || [];
+          loose.forEach(function (u) {
+            var src = absolute(u.replace(/&amp;/g, '&'), host);
+            try {
+              var _h = new URL(src).hostname;
+              if (seen.indexOf(_h) < 0) seen.push(_h);
+            } catch (e) {
+              return;
+            }
+            add(src);
+          });
+          return {
+            playlist: playlist,
+            iframes: iframes,
+            seen: seen,
+            trailer: trailer
+          };
+        }
+        function parsePlaylist(html, host) {
+          var labels = {};
+          var episodes = [];
+          var re = /<li\b([^>]*)>([\s\S]*?)<\/li>/gi;
+          var m;
+          while (m = re.exec(html)) {
+            var open = '<li' + m[1] + '>';
+            var file = attr(open, 'data-file');
+            var id = attr(open, 'data-id');
+            var text = parse.stripTags(m[2]);
+            if (file) episodes.push({
+              id: id || '',
+              voice: attr(open, 'data-voice') || '',
+              title: text,
+              file: absolute(file, host)
+            });else if (id != null) labels[id] = text;
+          }
+          return episodes.map(function (ep) {
+            var parts = ep.id ? ep.id.split('_') : [];
+            var names = [];
+            for (var i = 1; i <= parts.length; i++) {
+              var _label = labels[parts.slice(0, i).join('_')];
+              if (_label && names.indexOf(_label) < 0) names.push(_label);
+            }
+            if (ep.voice && names.indexOf(ep.voice) < 0) names.push(ep.voice);
+            var label = names.filter(function (n) {
+              return !/^(озвучування|озвучка|озвучення)$/i.test(n.trim());
+            }).map(function (n) {
+              return n.trim().replace(/^плеєр\s+/i, '');
+            }).join(' · ');
+            return {
+              group: label || 'UAKino',
+              title: ep.title,
+              file: ep.file
+            };
+          });
+        }
+        function parseEpisodeLinks(html, host, pageUrl) {
+          var base = '';
+          try {
+            base = new URL(pageUrl).pathname.replace(/\/+$/, '');
+          } catch (e) {}
+          var episodes = [];
+          var seasonPages = [];
+          var re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+          var m;
+          while (m = re.exec(html)) {
+            var href = attr('<a' + m[1] + '>', 'href');
+            if (!href) continue;
+            var url = absolute(href, host);
+            var path = void 0;
+            try {
+              path = new URL(url).pathname;
+            } catch (e) {
+              continue;
+            }
+            if (base && path.indexOf(base + '/') !== 0) continue;
+            var ep = path.match(/season-(\d+)-episode-(\d+)\/?$/i);
+            if (ep) {
+              var inner = m[2];
+              var title = parse.stripTags((inner.match(/class=["'][^"']*vi-title[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || [])[1] || '');
+              var label = parse.stripTags((inner.match(/class=["'][^"']*vi-rate[^"']*["'][^>]*>([\s\S]*?)<\/div>/i) || [])[1] || '');
+              episodes.push({
+                season: Number(ep[1]),
+                episode: Number(ep[2]),
+                url: url,
+                title: title,
+                label: label
+              });
+              continue;
+            }
+            if (/\/(sezon|season)-\d+\/?$/i.test(path) && seasonPages.indexOf(url) < 0) seasonPages.push(url);
+          }
+          return {
+            episodes: episodes,
+            seasonPages: seasonPages
+          };
+        }
+        function jsString(html, key) {
+          var re = new RegExp('[\\s,{]' + key + '\\s*:\\s*([\'"])((?:\\\\.|(?!\\1)[\\s\\S])*)\\1');
+          var m = html.match(re);
+          if (!m) return null;
+          return m[2].replace(/\\(.)/g, function (s, c) {
+            return c === 'n' ? '\n' : c;
+          });
+        }
+        function parseQualities(str) {
+          var out = {};
+          String(str || '').split(/,(?=\s*(?:\[|https?:|\/\/))/).forEach(function (part) {
+            var m = part.trim().match(/^\[([^\]]*)\](.+)$/);
+            if (m) {
+              m[2].split(' or ').forEach(function (u) {
+                if (!out[m[1]]) out[m[1]] = absolute(u.trim(), 'https://x');
+              });
+            } else if (part.trim()) {
+              out.auto = absolute(part.trim().split(' or ')[0], 'https://x');
+            }
+          });
+          return out;
+        }
+        function parseSubtitles(str) {
+          if (!str) return [];
+          return String(str).split(/,(?=\s*\[)/).map(function (part) {
+            var m = part.trim().match(/^\[([^\]]*)\](.+)$/);
+            return m ? {
+              label: m[1],
+              url: absolute(m[2].trim(), 'https://x')
+            } : {
+              label: 'Субтитри',
+              url: absolute(part.trim(), 'https://x')
+            };
+          }).filter(function (s) {
+            return /^https?:/.test(s.url);
+          });
+        }
+        function toStream(file, subtitle) {
+          var q = parseQualities(file);
+          var keys = Object.keys(q);
+          if (!keys.length) return null;
+          var best = keys.slice().sort(function (a, b) {
+            return (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0);
+          })[0];
+          return {
+            url: q[best],
+            quality: keys.length > 1 ? q : null,
+            qualityLabel: best,
+            subtitles: parseSubtitles(subtitle)
+          };
+        }
+        function flatten(nodes, path, out) {
+          (nodes || []).forEach(function (n) {
+            if (Array.isArray(n.folder)) flatten(n.folder, path.concat(n.title || ''), out);else if (n.file) out.push({
+              path: path,
+              title: n.title || '',
+              file: n.file,
+              subtitle: n.subtitle || ''
+            });
+          });
+          return out;
+        }
+        function parsePlayerjs(html) {
+          var file = jsString(html, 'file') || jsString(html, 'hls');
+          if (!file) return null;
+          var subtitle = jsString(html, 'subtitle') || '';
+          var trimmed = file.trim();
+          if (trimmed[0] === '[' && trimmed[1] !== ']' && /^\[\s*\{/.test(trimmed)) {
+            var data;
+            try {
+              data = JSON.parse(trimmed);
+            } catch (e) {
+              return null;
+            }
+            return {
+              folders: flatten(data, [], [])
+            };
+          }
+          if (trimmed[0] === '#') {
+            var decoded = decodePlayerjs(trimmed);
+            if (!decoded) return null;
+            return parsePlayerjs('{file:"' + decoded.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '", subtitle:"' + subtitle.replace(/"/g, '\\"') + '"');
+          }
+          return {
+            file: trimmed,
+            subtitle: subtitle
+          };
+        }
+        function base64Binary(b64) {
+          if (typeof atob === 'function') return atob(b64);
+          return Buffer.from(b64, 'base64').toString('latin1');
+        }
+        function decodePlayerjs(file) {
+          if (!/^#2/.test(file)) return null;
+          var s = file.slice(2).replace(/\\\//g, '/');
+          var isTrash = function isTrash(chunk) {
+            try {
+              return /^[a-z]{2,12}_[0-9a-f]{16,64}$/i.test(base64Binary(chunk));
+            } catch (e) {
+              return false;
+            }
+          };
+          var removeOne = function removeOne() {
+            var runs = [];
+            var re = /\/\/([A-Za-z0-9+]+={0,2})/g;
+            var m;
+            while (m = re.exec(s)) {
+              runs.push({
+                at: m.index,
+                run: m[1]
+              });
+              re.lastIndex = m.index + 1;
+            }
+            for (var _i = 0, _runs = runs; _i < _runs.length; _i++) {
+              var r = _runs[_i];
+              if (/=$/.test(r.run) && isTrash(r.run)) {
+                s = s.slice(0, r.at) + s.slice(r.at + 2 + r.run.length);
+                return true;
+              }
+            }
+            for (var _i2 = 0, _runs2 = runs; _i2 < _runs2.length; _i2++) {
+              var _r = _runs2[_i2];
+              for (var len = _r.run.length - _r.run.length % 4; len >= 8; len -= 4) {
+                if (isTrash(_r.run.slice(0, len))) {
+                  s = s.slice(0, _r.at) + s.slice(_r.at + 2 + len);
+                  return true;
+                }
+              }
+            }
+            return false;
+          };
+          for (var guard = 0; guard < 200 && removeOne(); guard++) {}
+          var out = '';
+          try {
+            out = decodeURIComponent(escape(base64Binary(s)));
+          } catch (e) {
+            return null;
+          }
+          return /^\s*(\[|https?:|\{)/.test(out) ? out : null;
+        }
+        var TinyCache = function () {
+          function TinyCache(ttl) {
+            _classCallCheck(this, TinyCache);
+            this.ttl = ttl;
+            this.map = new Map();
+          }
+          return _createClass(TinyCache, [{
+            key: "wrap",
+            value: function wrap(key, fn) {
+              var _this = this;
+              var e = this.map.get(key);
+              if (e && (e.pending || Date.now() < e.exp)) return e.p;
+              if (this.map.size > 100) this.map.delete(this.map.keys().next().value);
+              var entry = {
+                pending: true,
+                exp: 0,
+                p: null
+              };
+              entry.p = Promise.resolve().then(fn).then(function (v) {
+                entry.pending = false;
+                entry.exp = Date.now() + _this.ttl;
+                return v;
+              }, function (err) {
+                if (_this.map.get(key) === entry) _this.map.delete(key);
+                throw err;
+              });
+              this.map.set(key, entry);
+              return entry.p;
+            }
+          }]);
+        }();
+        function createOnline(_ref3) {
+          var host = _ref3.host,
+            fetchText = _ref3.fetchText,
+            searchSite = _ref3.searchSite,
+            _ref3$name = _ref3.name,
+            name = _ref3$name === void 0 ? 'UAKino' : _ref3$name,
+            _ref3$anyPlayer = _ref3.anyPlayer,
+            anyPlayer = _ref3$anyPlayer === void 0 ? false : _ref3$anyPlayer;
+          var cache = new TinyCache(20 * 60 * 1000);
+          var _lastFail = null;
+          host = host.replace(/\/+$/, '');
+          function checkUrl(url, players) {
+            var u;
+            try {
+              u = new URL(url);
+            } catch (e) {
+              throw Object.assign(new Error('bad url'), {
+                status: 400
+              });
+            }
+            var own = u.hostname.replace(/^www\./, '') === new URL(host).hostname.replace(/^www\./, '');
+            var ok = own || players && (anyPlayer || PLAYER_HOSTS.test(u.hostname));
+            if (!ok || !/^https?:$/.test(u.protocol)) throw Object.assign(new Error('url is not allowed'), {
+              status: 403
+            });
+            return u.toString();
+          }
+          var htmlCache = new Map();
+          var bust = 0;
+          function forget() {
+            cache.map.clear();
+            htmlCache.clear();
+            bust = Date.now();
+          }
+          function fresh(url) {
+            if (!bust || Date.now() - bust > 10 * 60 * 1000) return url;
+            return url + (url.indexOf('?') >= 0 ? '&' : '?') + '_uak=' + bust;
+          }
+          function pageHtml(url) {
+            if (htmlCache.has(url)) return htmlCache.get(url);
+            if (htmlCache.size >= 8) htmlCache.delete(htmlCache.keys().next().value);
+            var p = fetchText(url, {});
+            htmlCache.set(url, p);
+            p.catch(function () {
+              if (htmlCache.get(url) === p) htmlCache.delete(url);
+            });
+            return p;
+          }
+          function findPages(_x4) {
+            return _findPages.apply(this, arguments);
+          }
+          function _findPages() {
+            _findPages = _asyncToGenerator(_regenerator().m(function _callee6(_ref4) {
+              var _ref4$title, title, _ref4$original, original, _ref4$query, query, _ref4$year, year, _ref4$yearEnd, yearEnd, serial, _ref4$titles, extra, variants, titles, found, lastError, _iterator5, _step5, _loop2, cand, qs, list, best, y, exactBefore, seen, _t11;
+              return _regenerator().w(function (_context7) {
+                while (1) switch (_context7.p = _context7.n) {
+                  case 0:
+                    _ref4$title = _ref4.title, title = _ref4$title === void 0 ? '' : _ref4$title, _ref4$original = _ref4.original, original = _ref4$original === void 0 ? '' : _ref4$original, _ref4$query = _ref4.query, query = _ref4$query === void 0 ? '' : _ref4$query, _ref4$year = _ref4.year, year = _ref4$year === void 0 ? null : _ref4$year, _ref4$yearEnd = _ref4.yearEnd, yearEnd = _ref4$yearEnd === void 0 ? null : _ref4$yearEnd, serial = _ref4.serial, _ref4$titles = _ref4.titles, extra = _ref4$titles === void 0 ? [] : _ref4$titles;
+                    variants = parse.titleVariants([title, original, query].concat(extra || []));
+                    titles = variants.match;
+                    found = new Map();
+                    lastError = null;
+                    _iterator5 = _createForOfIteratorHelper(variants.search);
+                    _context7.p = 1;
+                    _loop2 = _regenerator().m(function _loop2() {
+                      var q, yq, _iterator6, _step6, item, _t1, _t10;
+                      return _regenerator().w(function (_context6) {
+                        while (1) switch (_context6.p = _context6.n) {
+                          case 0:
+                            q = _step5.value;
+                            yq = Number(year) || 0;
+                            if (!Array.from(found.values()).some(function (p) {
+                              return p.score >= 100 && (!yq || !p.year || Math.abs(p.year - yq) <= 1);
+                            })) {
+                              _context6.n = 1;
+                              break;
+                            }
+                            return _context6.a(2, 1);
+                          case 1:
+                            _context6.p = 1;
+                            _t1 = _createForOfIteratorHelper;
+                            _context6.n = 2;
+                            return searchSite(q);
+                          case 2:
+                            _iterator6 = _t1(_context6.v);
+                            try {
+                              for (_iterator6.s(); !(_step6 = _iterator6.n()).done;) {
+                                item = _step6.value;
+                                if (!found.has(item.id)) {
+                                  found.set(item.id, Object.assign({}, item, {
+                                    score: parse.scoreTitle(item, titles),
+                                    season: seasonOf(item.title) || urlSeason(item.url),
+                                    titleSeason: seasonOf(item.title),
+                                    year: parse.yearOf(item),
+                                    latin: !/[\u0400-\u04ff]/.test(q)
+                                  }));
+                                }
+                              }
+                            } catch (err) {
+                              _iterator6.e(err);
+                            } finally {
+                              _iterator6.f();
+                            }
+                            _context6.n = 4;
+                            break;
+                          case 3:
+                            _context6.p = 3;
+                            _t10 = _context6.v;
+                            lastError = _t10;
+                          case 4:
+                            return _context6.a(2);
+                        }
+                      }, _loop2, null, [[1, 3]]);
+                    });
+                    _iterator5.s();
+                  case 2:
+                    if ((_step5 = _iterator5.n()).done) {
+                      _context7.n = 5;
+                      break;
+                    }
+                    return _context7.d(_regeneratorValues(_loop2()), 3);
+                  case 3:
+                    if (!_context7.v) {
+                      _context7.n = 4;
+                      break;
+                    }
+                    return _context7.a(3, 5);
+                  case 4:
+                    _context7.n = 2;
+                    break;
+                  case 5:
+                    _context7.n = 7;
+                    break;
+                  case 6:
+                    _context7.p = 6;
+                    _t11 = _context7.v;
+                    _iterator5.e(_t11);
+                  case 7:
+                    _context7.p = 7;
+                    _iterator5.f();
+                    return _context7.f(7);
+                  case 8:
+                    if (!(!found.size && lastError)) {
+                      _context7.n = 9;
+                      break;
+                    }
+                    throw lastError;
+                  case 9:
+                    if (Array.from(found.values()).some(function (p) {
+                      return p.score >= 100;
+                    })) {
+                      _context7.n = 10;
+                      break;
+                    }
+                    cand = Array.from(found.values()).filter(function (p) {
+                      return p.latin || p.score > 0;
+                    }).sort(function (a, b) {
+                      return b.score - a.score;
+                    }).slice(0, 8);
+                    _context7.n = 10;
+                    return Promise.all(cand.map(function () {
+                      var _ref5 = _asyncToGenerator(_regenerator().m(function _callee4(p) {
+                        var names, s, _t7, _t8;
+                        return _regenerator().w(function (_context4) {
+                          while (1) switch (_context4.p = _context4.n) {
+                            case 0:
+                              _context4.p = 0;
+                              _t7 = parse;
+                              _context4.n = 1;
+                              return pageHtml(p.url);
+                            case 1:
+                              names = _t7.pageNames.call(_t7, _context4.v).filter(function (n) {
+                                return !seasonOf(n) || seasonOf(n) === (p.titleSeason || 1);
+                              });
+                              s = names.reduce(function (m, n) {
+                                return Math.max(m, parse.scoreTitle({
+                                  title: n
+                                }, titles));
+                              }, 0);
+                              if (s > p.score) {
+                                p.score = s;
+                                if (!p.original) p.original = names.filter(function (n) {
+                                  return parse.altNames(p).indexOf(n) < 0;
+                                })[0] || '';
+                              }
+                              _context4.n = 3;
+                              break;
+                            case 2:
+                              _context4.p = 2;
+                              _t8 = _context4.v;
+                            case 3:
+                              return _context4.a(2);
+                          }
+                        }, _callee4, null, [[0, 2]]);
+                      }));
+                      return function (_x11) {
+                        return _ref5.apply(this, arguments);
+                      };
+                    }()));
+                  case 10:
+                    if (serial) {
+                      qs = titles.map(parse.baseTitle);
+                      found.forEach(function (p) {
+                        if (p.score >= 100) parse.altNames(p).forEach(function (n) {
+                          var b = parse.baseTitle(n);
+                          if (!/\s\d{1,2}$/.test(b) && qs.indexOf(b) < 0) qs.push(b);
+                        });
+                      });
+                      found.forEach(function (p) {
+                        if (p.season) return;
+                        parse.altNames(p).some(function (n) {
+                          var m = parse.baseTitle(n).match(/^(.*\S)\s+(\d{1,2})$/);
+                          if (m && Number(m[2]) > 0 && qs.indexOf(m[1]) >= 0) {
+                            p.season = Number(m[2]);
+                            p.score = Math.max(p.score, 100);
+                            return true;
+                          }
+                          return false;
+                        });
+                      });
+                    }
+                    list = Array.from(found.values()).filter(function (p) {
+                      return p.score >= 50;
+                    });
+                    best = list.reduce(function (m, p) {
+                      return Math.max(m, p.score);
+                    }, 0);
+                    list = list.filter(function (p) {
+                      return p.score === best;
+                    });
+                    y = Number(year) || 0;
+                    if (!(y || list.length > 1)) {
+                      _context7.n = 12;
+                      break;
+                    }
+                    _context7.n = 11;
+                    return Promise.all(list.slice(0, 8).map(function () {
+                      var _ref6 = _asyncToGenerator(_regenerator().m(function _callee5(p) {
+                        var meta, _t9, _t0;
+                        return _regenerator().w(function (_context5) {
+                          while (1) switch (_context5.p = _context5.n) {
+                            case 0:
+                              _context5.p = 0;
+                              _t9 = parse;
+                              _context5.n = 1;
+                              return pageHtml(p.url);
+                            case 1:
+                              meta = _t9.pageMeta.call(_t9, _context5.v, p.url);
+                              p.type = meta.type;
+                              if (meta.year) p.year = meta.year;
+                              _context5.n = 3;
+                              break;
+                            case 2:
+                              _context5.p = 2;
+                              _t0 = _context5.v;
+                              p.type = parse.pageMeta('', p.url).type;
+                            case 3:
+                              return _context5.a(2);
+                          }
+                        }, _callee5, null, [[0, 2]]);
+                      }));
+                      return function (_x12) {
+                        return _ref6.apply(this, arguments);
+                      };
+                    }()));
+                  case 11:
+                    list.slice(8).forEach(function (p) {
+                      p.type = parse.pageMeta('', p.url).type;
+                    });
+                    exactBefore = list.filter(function (p) {
+                      return p.score >= 100;
+                    });
+                    list = list.filter(function (p) {
+                      if (p.type && serial !== undefined && serial !== null && p.type !== (serial ? 'serial' : 'film')) return false;
+                      if (y && p.year) {
+                        var laterSeason = serial && p.season > 1;
+                        var endYear = serial && Number(yearEnd) && p.year === Number(yearEnd);
+                        if (laterSeason ? p.year < y - 1 : Math.abs(p.year - y) > 1 && !endYear) return false;
+                      }
+                      return true;
+                    });
+                    if (!list.length && exactBefore.length) list = exactBefore.map(function (p) {
+                      return Object.assign({}, p, {
+                        relaxed: true
+                      });
+                    });
+                  case 12:
+                    seen = {};
+                    list = list.filter(function (p) {
+                      var key = parse.baseTitle(parse.altNames(p)[0]) + '|' + (p.season || 0) + '|' + (p.year || '');
+                      if (seen[key]) return false;
+                      seen[key] = true;
+                      return true;
+                    });
+                    list.sort(function (a, b) {
+                      return (a.season || 0) - (b.season || 0) || (a.year || 0) - (b.year || 0);
+                    });
+                    return _context7.a(2, list.map(function (_ref7) {
+                      var id = _ref7.id,
+                        url = _ref7.url,
+                        t = _ref7.title,
+                        o = _ref7.original,
+                        poster = _ref7.poster,
+                        season = _ref7.season,
+                        score = _ref7.score,
+                        py = _ref7.year,
+                        relaxed = _ref7.relaxed;
+                      return Object.assign({
+                        id: id,
+                        url: url,
+                        title: t,
+                        original: o || '',
+                        poster: poster,
+                        season: season,
+                        score: score,
+                        year: py
+                      }, relaxed ? {
+                        relaxed: true
+                      } : {});
+                    }));
+                }
+              }, _callee6, null, [[1, 6, 7, 8]]);
+            }));
+            return _findPages.apply(this, arguments);
+          }
+          function stream(_x5, _x6) {
+            return _stream.apply(this, arguments);
+          }
+          function _stream() {
+            _stream = _asyncToGenerator(_regenerator().m(function _callee8(url, referer) {
+              return _regenerator().w(function (_context9) {
+                while (1) switch (_context9.n) {
+                  case 0:
+                    url = checkUrl(url, true);
+                    return _context9.a(2, cache.wrap('stream:' + url, _asyncToGenerator(_regenerator().m(function _callee7() {
+                      var own, html, first, p, again, p2, enc, snap, src, js, s, _t12, _t13;
+                      return _regenerator().w(function (_context8) {
+                        while (1) switch (_context8.p = _context8.n) {
+                          case 0:
+                            own = new URL(url).hostname === new URL(host).hostname;
+                            _context8.n = 1;
+                            return fetchText(own ? url : fresh(url), own ? {
+                              referer: referer || host + '/'
+                            } : {
+                              referer: referer || host + '/',
+                              player: true
+                            });
+                          case 1:
+                            html = _context8.v;
+                            first = html;
+                            p = parsePlayerjs(html);
+                            if (!(!p && !own)) {
+                              _context8.n = 5;
+                              break;
+                            }
+                            _context8.p = 2;
+                            _context8.n = 3;
+                            return fetchText(url, {
+                              referer: referer || host + '/',
+                              player: true,
+                              backup: true
+                            });
+                          case 3:
+                            again = _context8.v;
+                            p2 = parsePlayerjs(again);
+                            if (p2) {
+                              html = again;
+                              p = p2;
+                            }
+                            _context8.n = 5;
+                            break;
+                          case 4:
+                            _context8.p = 4;
+                            _t12 = _context8.v;
+                          case 5:
+                            if (!(!p && new URL(url).hostname === new URL(host).hostname)) {
+                              _context8.n = 6;
+                              break;
+                            }
+                            return _context8.a(2, streamFromPage(url, html));
+                          case 6:
+                            if (!(!p && /Контент недоступний|сторінка недоступна|Файл не знайдено|File not found|Video not found/i.test(String(first || '').slice(0, 20000)))) {
+                              _context8.n = 7;
+                              break;
+                            }
+                            _lastFail = null;
+                            throw Object.assign(new Error('відео прибрали з плеєра (' + new URL(url).hostname + ': «контент недоступний»)'), {
+                              status: 410
+                            });
+                          case 7:
+                            if (p) {
+                              _context8.n = 13;
+                              break;
+                            }
+                            enc = (html.match(/[\s,{]file\s*:\s*['"](#\d)/) || [])[1];
+                            _lastFail = {
+                              url: url,
+                              html: diagSnippet(first),
+                              at: Date.now()
+                            };
+                            if (!/(^|\.)moonanime\.[a-z]+$/i.test(new URL(url).hostname)) {
+                              _context8.n = 12;
+                              break;
+                            }
+                            snap = diagSnippet(first, true);
+                            src = (String(first).match(/["']([^"']*ma-source\.js[^"']*)["']/) || [])[1];
+                            if (!src) {
+                              _context8.n = 11;
+                              break;
+                            }
+                            _context8.p = 8;
+                            _context8.n = 9;
+                            return fetchText(new URL(src, url).href, {
+                              referer: url,
+                              player: true
+                            });
+                          case 9:
+                            js = _context8.v;
+                            snap += '\n<!-- ma-source.js -->\n' + String(js).slice(0, Math.max(0, DIAG_BIG - snap.length));
+                            _context8.n = 11;
+                            break;
+                          case 10:
+                            _context8.p = 10;
+                            _t13 = _context8.v;
+                            snap += '\n<!-- ma-source.js: ' + _t13.message + ' -->';
+                          case 11:
+                            _lastFail = {
+                              url: url,
+                              html: snap.slice(0, DIAG_BIG + 2000),
+                              at: Date.now()
+                            };
+                          case 12:
+                            throw Object.assign(new Error('не вдалося знайти відео в плеєрі' + (enc ? ' (шифр ' + enc + ')' : '')), {
+                              status: 404
+                            });
+                          case 13:
+                            if (!p.folders) {
+                              _context8.n = 14;
+                              break;
+                            }
+                            return _context8.a(2, {
+                              items: p.folders.map(function (f) {
+                                return {
+                                  group: f.path.filter(function (x) {
+                                    return !seasonOf(x);
+                                  }).map(function (x) {
+                                    return x.trim();
+                                  }).join(' / ') || name,
+                                  season: seasonOf(f.path.join(' ')),
+                                  title: f.title,
+                                  episode: episodeOf(f.title),
+                                  stream: toStream(f.file, f.subtitle)
+                                };
+                              }).filter(function (i) {
+                                return i.stream;
+                              })
+                            });
+                          case 14:
+                            s = toStream(p.file, p.subtitle);
+                            if (s) {
+                              _context8.n = 15;
+                              break;
+                            }
+                            _lastFail = {
+                              url: url,
+                              html: diagSnippet(first),
+                              at: Date.now()
+                            };
+                            throw Object.assign(new Error('порожнє посилання на відео'), {
+                              status: 404
+                            });
+                          case 15:
+                            return _context8.a(2, s);
+                        }
+                      }, _callee7, null, [[8, 10], [2, 4]]);
+                    }))));
+                }
+              }, _callee8);
+            }));
+            return _stream.apply(this, arguments);
+          }
+          function streamFromPage(_x7, _x8) {
+            return _streamFromPage.apply(this, arguments);
+          }
+          function _streamFromPage() {
+            _streamFromPage = _asyncToGenerator(_regenerator().m(function _callee9(url, html) {
+              var players, errors, _iterator7, _step7, src, s, _t14, _t15;
+              return _regenerator().w(function (_context0) {
+                while (1) switch (_context0.p = _context0.n) {
+                  case 0:
+                    players = parsePlayers(html, host, anyPlayer);
+                    errors = [];
+                    _iterator7 = _createForOfIteratorHelper(players.iframes.slice(0, 6));
+                    _context0.p = 1;
+                    _iterator7.s();
+                  case 2:
+                    if ((_step7 = _iterator7.n()).done) {
+                      _context0.n = 7;
+                      break;
+                    }
+                    src = _step7.value;
+                    if (!(new URL(src).hostname === new URL(host).hostname)) {
+                      _context0.n = 3;
+                      break;
+                    }
+                    return _context0.a(3, 6);
+                  case 3:
+                    _context0.p = 3;
+                    _context0.n = 4;
+                    return stream(src, url);
+                  case 4:
+                    s = _context0.v;
+                    return _context0.a(2, Object.assign({}, s.items && s.items.length ? s.items[0].stream : s, {
+                      player: src
+                    }));
+                  case 5:
+                    _context0.p = 5;
+                    _t14 = _context0.v;
+                    errors.push(new URL(src).hostname + ': ' + _t14.message);
+                  case 6:
+                    _context0.n = 2;
+                    break;
+                  case 7:
+                    _context0.n = 9;
+                    break;
+                  case 8:
+                    _context0.p = 8;
+                    _t15 = _context0.v;
+                    _iterator7.e(_t15);
+                  case 9:
+                    _context0.p = 9;
+                    _iterator7.f();
+                    return _context0.f(9);
+                  case 10:
+                    if (!/пройдіть\s+авторизацію|змініть\s+країну/i.test(parse.stripTags(html))) {
+                      _context0.n = 11;
+                      break;
+                    }
+                    throw Object.assign(new Error(name + ': для цієї серії сайт показує лише трейлер — серії він відкриває тільки з українського IP або після входу в акаунт'), {
+                      status: 403
+                    });
+                  case 11:
+                    if (!noPlayerButTrailer(players)) {
+                      _context0.n = 12;
+                      break;
+                    }
+                    throw Object.assign(new Error(name + ': для цієї серії на сайті лише трейлер — серія ще не вийшла або сайт показує її тільки з українського IP'), {
+                      status: 404
+                    });
+                  case 12:
+                    if (!errors.length) _lastFail = {
+                      url: url,
+                      html: diagSnippet(html),
+                      at: Date.now()
+                    };
+                    throw Object.assign(new Error(name + ': плеєр на сторінці серії не знайдено (' + (errors.join('; ') || 'iframe/хости: ' + (players.seen.join(', ') || 'немає')) + ')'), {
+                      status: 404
+                    });
+                  case 13:
+                    return _context0.a(2);
+                }
+              }, _callee9, null, [[3, 5], [1, 8, 9, 10]]);
+            }));
+            return _streamFromPage.apply(this, arguments);
+          }
+          function loadPage(_x9) {
+            return _loadPage.apply(this, arguments);
+          }
+          function _loadPage() {
+            _loadPage = _asyncToGenerator(_regenerator().m(function _callee10(url) {
+              return _regenerator().w(function (_context12) {
+                while (1) switch (_context12.n) {
+                  case 0:
+                    url = checkUrl(url, false);
+                    return _context12.a(2, cache.wrap('page:' + url, _asyncToGenerator(_regenerator().m(function _callee1() {
+                      var html, page, season, players, items, playlistError, ask, got, again, retry, body, found, episodes, _iterator8, _step8, sp, seenEp, errors, inline, st, n, _iterator9, _step9, _loop3, onlyTrailer, diag, filmTitle, isTrailer, _t18, _t19, _t20, _t21, _t22, _t23, _t24;
+                      return _regenerator().w(function (_context11) {
+                        while (1) switch (_context11.p = _context11.n) {
+                          case 0:
+                            _context11.n = 1;
+                            return pageHtml(url);
+                          case 1:
+                            html = _context11.v;
+                            page = parse.parsePage(html, url, host);
+                            season = seasonOf(page.title);
+                            players = parsePlayers(html, host, anyPlayer);
+                            items = [];
+                            playlistError = '';
+                            if (!players.playlist) {
+                              _context11.n = 10;
+                              break;
+                            }
+                            _context11.p = 2;
+                            ask = function () {
+                              var _ref0 = _asyncToGenerator(_regenerator().m(function _callee0(page) {
+                                var userHash, ajax, text, data, _t16;
+                                return _regenerator().w(function (_context1) {
+                                  while (1) switch (_context1.p = _context1.n) {
+                                    case 0:
+                                      userHash = (page.match(/dle_login_hash\s*=\s*['"]([^'"]+)['"]/) || [])[1];
+                                      ajax = host + '/engine/ajax/playlists.php?news_id=' + encodeURIComponent(players.playlist.newsId) + '&xfield=' + encodeURIComponent(players.playlist.xfield) + (userHash ? '&user_hash=' + userHash : '') + '&time=' + Date.now();
+                                      _context1.n = 1;
+                                      return fetchText(ajax, {
+                                        xhr: true,
+                                        referer: url
+                                      });
+                                    case 1:
+                                      text = _context1.v;
+                                      _context1.p = 2;
+                                      data = JSON.parse(text);
+                                      if (!(data && data.success === false)) {
+                                        _context1.n = 3;
+                                        break;
+                                      }
+                                      return _context1.a(2, {
+                                        body: '',
+                                        error: 'плейлист: ' + (data.message || 'відмова сайту')
+                                      });
+                                    case 3:
+                                      return _context1.a(2, {
+                                        body: data ? String(data.response || '') : ''
+                                      });
+                                    case 4:
+                                      _context1.p = 4;
+                                      _t16 = _context1.v;
+                                      return _context1.a(2, {
+                                        body: text
+                                      });
+                                  }
+                                }, _callee0, null, [[2, 4]]);
+                              }));
+                              return function ask(_x13) {
+                                return _ref0.apply(this, arguments);
+                              };
+                            }();
+                            _context11.n = 3;
+                            return ask(html);
+                          case 3:
+                            got = _context11.v;
+                            if (!got.error) {
+                              _context11.n = 8;
+                              break;
+                            }
+                            _context11.p = 4;
+                            _context11.n = 5;
+                            return fetchText(url + (url.indexOf('?') >= 0 ? '&' : '?') + '_uak=' + Date.now(), {
+                              referer: host + '/'
+                            });
+                          case 5:
+                            again = _context11.v;
+                            _context11.n = 6;
+                            return ask(again);
+                          case 6:
+                            retry = _context11.v;
+                            if (!retry.error) got = retry;
+                            _context11.n = 8;
+                            break;
+                          case 7:
+                            _context11.p = 7;
+                            _t18 = _context11.v;
+                          case 8:
+                            if (got.error) playlistError = got.error;
+                            body = got.body;
+                            items = parsePlaylist(body, host).filter(function (ep) {
+                              return !/трейлер|trailer/i.test(ep.group + ' ' + ep.title);
+                            }).map(function (ep) {
+                              return {
+                                group: ep.group,
+                                season: season,
+                                title: ep.title,
+                                episode: episodeOf(ep.title),
+                                url: ep.file
+                              };
+                            });
+                            _context11.n = 10;
+                            break;
+                          case 9:
+                            _context11.p = 9;
+                            _t19 = _context11.v;
+                            if (players.iframes.length) {
+                              _context11.n = 10;
+                              break;
+                            }
+                            throw _t19;
+                          case 10:
+                            if (items.length) {
+                              _context11.n = 21;
+                              break;
+                            }
+                            found = parseEpisodeLinks(html, host, url);
+                            episodes = found.episodes;
+                            _iterator8 = _createForOfIteratorHelper(found.seasonPages.slice(0, 20));
+                            _context11.p = 11;
+                            _iterator8.s();
+                          case 12:
+                            if ((_step8 = _iterator8.n()).done) {
+                              _context11.n = 17;
+                              break;
+                            }
+                            sp = _step8.value;
+                            if (!(sp === url)) {
+                              _context11.n = 13;
+                              break;
+                            }
+                            return _context11.a(3, 16);
+                          case 13:
+                            _context11.p = 13;
+                            _t20 = episodes;
+                            _t21 = parseEpisodeLinks;
+                            _context11.n = 14;
+                            return pageHtml(sp);
+                          case 14:
+                            episodes = _t20.concat.call(_t20, _t21(_context11.v, host, url).episodes);
+                            _context11.n = 16;
+                            break;
+                          case 15:
+                            _context11.p = 15;
+                            _t22 = _context11.v;
+                          case 16:
+                            _context11.n = 12;
+                            break;
+                          case 17:
+                            _context11.n = 19;
+                            break;
+                          case 18:
+                            _context11.p = 18;
+                            _t23 = _context11.v;
+                            _iterator8.e(_t23);
+                          case 19:
+                            _context11.p = 19;
+                            _iterator8.f();
+                            return _context11.f(19);
+                          case 20:
+                            seenEp = {};
+                            episodes = episodes.filter(function (e) {
+                              return seenEp[e.url] ? false : seenEp[e.url] = true;
+                            });
+                            episodes.sort(function (a, b) {
+                              return a.season - b.season || a.episode - b.episode;
+                            });
+                            items = episodes.map(function (e) {
+                              return {
+                                group: name,
+                                season: e.season,
+                                episode: e.episode,
+                                title: 'Серія ' + e.episode + (e.label ? ' · ' + e.label : ''),
+                                url: e.url
+                              };
+                            });
+                          case 21:
+                            errors = [];
+                            if (!items.length) {
+                              inline = parsePlayerjs(html);
+                              if (inline && inline.folders) {
+                                items = inline.folders.map(function (f) {
+                                  return {
+                                    group: f.path.filter(function (x) {
+                                      return !seasonOf(x);
+                                    }).map(function (x) {
+                                      return x.trim();
+                                    }).join(' / ') || name,
+                                    season: seasonOf(f.path.join(' ')) || season,
+                                    title: f.title,
+                                    episode: episodeOf(f.title),
+                                    stream: toStream(f.file, f.subtitle)
+                                  };
+                                }).filter(function (i) {
+                                  return i.stream;
+                                });
+                              } else if (inline) {
+                                st = toStream(inline.file, inline.subtitle);
+                                if (st) items.push({
+                                  group: name,
+                                  season: season,
+                                  title: page.title,
+                                  episode: null,
+                                  stream: st
+                                });
+                              }
+                            }
+                            if (items.length) {
+                              _context11.n = 28;
+                              break;
+                            }
+                            n = 0;
+                            _iterator9 = _createForOfIteratorHelper(players.iframes.slice(0, 6));
+                            _context11.p = 22;
+                            _loop3 = _regenerator().m(function _loop3() {
+                              var src, s, group, _t17;
+                              return _regenerator().w(function (_context10) {
+                                while (1) switch (_context10.p = _context10.n) {
+                                  case 0:
+                                    src = _step9.value;
+                                    n++;
+                                    _context10.p = 1;
+                                    _context10.n = 2;
+                                    return stream(src, url);
+                                  case 2:
+                                    s = _context10.v;
+                                    group = players.iframes.length > 1 ? name + ' · плеєр ' + n : name;
+                                    if (s.items) items = items.concat(s.items.map(function (i) {
+                                      return Object.assign({}, i, {
+                                        group: i.group === name ? group : i.group,
+                                        season: i.season || season,
+                                        player: src
+                                      });
+                                    }));else items.push({
+                                      group: group,
+                                      season: season,
+                                      title: page.title,
+                                      episode: null,
+                                      stream: s,
+                                      player: src
+                                    });
+                                    _context10.n = 4;
+                                    break;
+                                  case 3:
+                                    _context10.p = 3;
+                                    _t17 = _context10.v;
+                                    errors.push(new URL(src).hostname + ': ' + _t17.message);
+                                  case 4:
+                                    return _context10.a(2);
+                                }
+                              }, _loop3, null, [[1, 3]]);
+                            });
+                            _iterator9.s();
+                          case 23:
+                            if ((_step9 = _iterator9.n()).done) {
+                              _context11.n = 25;
+                              break;
+                            }
+                            return _context11.d(_regeneratorValues(_loop3()), 24);
+                          case 24:
+                            _context11.n = 23;
+                            break;
+                          case 25:
+                            _context11.n = 27;
+                            break;
+                          case 26:
+                            _context11.p = 26;
+                            _t24 = _context11.v;
+                            _iterator9.e(_t24);
+                          case 27:
+                            _context11.p = 27;
+                            _iterator9.f();
+                            return _context11.f(27);
+                          case 28:
+                            if (items.length) {
+                              _context11.n = 31;
+                              break;
+                            }
+                            onlyTrailer = noPlayerButTrailer(players);
+                            if (!/пройдіть\s+авторизацію|змініть\s+країну|увійдіть,?\s+щоб\s+дивитис|доступн\w*\s+лише\s+(для\s+)?зареєстрован/i.test(parse.stripTags(html))) {
+                              _context11.n = 29;
+                              break;
+                            }
+                            throw Object.assign(new Error(name + ': сайт показує лише трейлер — відео доступне тільки з українського IP або після входу в акаунт'), {
+                              status: 403
+                            });
+                          case 29:
+                            if (!(onlyTrailer || /soon-tv|скоро\s+(на\s+сайті|вийде)|очікуєм/i.test(html))) {
+                              _context11.n = 30;
+                              break;
+                            }
+                            throw Object.assign(new Error(name + ': на сторінці лише трейлер — відео ще не вийшло або сайт не показує його з цього IP (лише з українського)'), {
+                              status: 404
+                            });
+                          case 30:
+                            diag = [];
+                            if (playlistError) diag.push(playlistError);
+                            if (errors.length) diag.push(errors.slice(0, 3).join('; '));else if (players.iframes.length) diag.push('плеєри: ' + players.iframes.length);
+                            diag.push('iframe/хости: ' + (players.seen.length ? players.seen.slice(0, 6).join(', ') : 'немає'));
+                            if (/Playerjs/i.test(html)) diag.push('є Playerjs');
+                            if (!errors.length) _lastFail = {
+                              url: url,
+                              html: diagSnippet(html),
+                              at: Date.now()
+                            };
+                            throw Object.assign(new Error(name + ': відео на сторінці не знайдено (' + diag.join('; ') + ')'), {
+                              status: 404
+                            });
+                          case 31:
+                            filmTitle = String(page.title || '').replace(/\s+(дивит[иь]с[яь]|смотреть|онлайн)(\s.*)?$/i, '');
+                            if (items.length > 1 && items.every(function (i) {
+                              return !i.season;
+                            }) && parse.pageMeta(html, url).type === 'film') {
+                              isTrailer = function isTrailer(i) {
+                                return /\/(shorts|trailers?)\//i.test(i.stream && i.stream.url || i.url || '');
+                              };
+                              if (items.some(function (i) {
+                                return !isTrailer(i);
+                              })) items = items.filter(function (i) {
+                                return !isTrailer(i);
+                              });
+                              items = items.map(function (i) {
+                                var voice = String(i.title || '').trim();
+                                return Object.assign({}, i, {
+                                  group: voice && !/^не визначено$/i.test(voice) && voice !== filmTitle ? voice : i.group,
+                                  title: filmTitle || i.title,
+                                  episode: null
+                                });
+                              });
+                            }
+                            if (items.length === 1 && !items[0].episode && !items[0].season && filmTitle) {
+                              items[0] = Object.assign({}, items[0], {
+                                title: filmTitle
+                              });
+                            }
+                            return _context11.a(2, {
+                              url: url,
+                              title: page.title,
+                              original: page.original,
+                              year: page.year,
+                              poster: page.poster,
+                              season: season,
+                              items: items
+                            });
+                        }
+                      }, _callee1, null, [[22, 26, 27, 28], [13, 15], [11, 18, 19, 20], [4, 7], [2, 9]]);
+                    }))));
+                }
+              }, _callee10);
+            }));
+            return _loadPage.apply(this, arguments);
+          }
+          function loadBackup(_x0) {
+            return _loadBackup.apply(this, arguments);
+          }
+          function _loadBackup() {
+            _loadBackup = _asyncToGenerator(_regenerator().m(function _callee11(b) {
+              var referer, title, season, items, players, n, _iterator0, _step0, _loop4, _iterator1, _step1, e, _t26, _t27, _t28;
+              return _regenerator().w(function (_context14) {
+                while (1) switch (_context14.p = _context14.n) {
+                  case 0:
+                    if (!(!b || _typeof(b) !== 'object')) {
+                      _context14.n = 1;
+                      break;
+                    }
+                    throw Object.assign(new Error('немає запасу'), {
+                      status: 404
+                    });
+                  case 1:
+                    referer = String(b.page || host + '/');
+                    title = String(b.title || '');
+                    season = seasonOf(title);
+                    items = [];
+                    players = (b.players || []).filter(function (src) {
+                      try {
+                        checkUrl(src, true);
+                        return true;
+                      } catch (e) {
+                        return false;
+                      }
+                    }).slice(0, 6);
+                    n = 0;
+                    _iterator0 = _createForOfIteratorHelper(players);
+                    _context14.p = 2;
+                    _loop4 = _regenerator().m(function _loop4() {
+                      var src, s, group, _t25;
+                      return _regenerator().w(function (_context13) {
+                        while (1) switch (_context13.p = _context13.n) {
+                          case 0:
+                            src = _step0.value;
+                            n++;
+                            _context13.p = 1;
+                            _context13.n = 2;
+                            return stream(src, referer);
+                          case 2:
+                            s = _context13.v;
+                            group = players.length > 1 ? name + ' · плеєр ' + n : name;
+                            if (s.items) items = items.concat(s.items.map(function (i) {
+                              return Object.assign({}, i, {
+                                group: i.group === name ? group : i.group,
+                                season: i.season || season,
+                                player: src
+                              });
+                            }));else items.push({
+                              group: group,
+                              season: season,
+                              title: title,
+                              episode: null,
+                              stream: s,
+                              player: src
+                            });
+                            _context13.n = 4;
+                            break;
+                          case 3:
+                            _context13.p = 3;
+                            _t25 = _context13.v;
+                          case 4:
+                            return _context13.a(2);
+                        }
+                      }, _loop4, null, [[1, 3]]);
+                    });
+                    _iterator0.s();
+                  case 3:
+                    if ((_step0 = _iterator0.n()).done) {
+                      _context14.n = 5;
+                      break;
+                    }
+                    return _context14.d(_regeneratorValues(_loop4()), 4);
+                  case 4:
+                    _context14.n = 3;
+                    break;
+                  case 5:
+                    _context14.n = 7;
+                    break;
+                  case 6:
+                    _context14.p = 6;
+                    _t26 = _context14.v;
+                    _iterator0.e(_t26);
+                  case 7:
+                    _context14.p = 7;
+                    _iterator0.f();
+                    return _context14.f(7);
+                  case 8:
+                    _iterator1 = _createForOfIteratorHelper((b.episodes || []).slice(0, 400));
+                    _context14.p = 9;
+                    _iterator1.s();
+                  case 10:
+                    if ((_step1 = _iterator1.n()).done) {
+                      _context14.n = 15;
+                      break;
+                    }
+                    e = _step1.value;
+                    _context14.p = 11;
+                    checkUrl(e.src, true);
+                    _context14.n = 13;
+                    break;
+                  case 12:
+                    _context14.p = 12;
+                    _t27 = _context14.v;
+                    return _context14.a(3, 14);
+                  case 13:
+                    items.push({
+                      group: e.group || name,
+                      season: Number(e.season) || null,
+                      episode: Number(e.episode) || null,
+                      title: e.title || 'Серія ' + e.episode,
+                      url: e.src
+                    });
+                  case 14:
+                    _context14.n = 10;
+                    break;
+                  case 15:
+                    _context14.n = 17;
+                    break;
+                  case 16:
+                    _context14.p = 16;
+                    _t28 = _context14.v;
+                    _iterator1.e(_t28);
+                  case 17:
+                    _context14.p = 17;
+                    _iterator1.f();
+                    return _context14.f(17);
+                  case 18:
+                    items.sort(function (a, b2) {
+                      return (a.season || 0) - (b2.season || 0) || (a.episode || 0) - (b2.episode || 0);
+                    });
+                    if (items.length) {
+                      _context14.n = 19;
+                      break;
+                    }
+                    throw Object.assign(new Error(name + ': сайт недоступний, а збережених плеєрів немає'), {
+                      status: 404
+                    });
+                  case 19:
+                    return _context14.a(2, {
+                      url: referer,
+                      title: title,
+                      year: b.year,
+                      poster: b.poster,
+                      season: season,
+                      items: items,
+                      backup: true
+                    });
+                }
+              }, _callee11, null, [[11, 12], [9, 16, 17, 18], [2, 6, 7, 8]]);
+            }));
+            return _loadBackup.apply(this, arguments);
+          }
+          function route(_x1, _x10) {
+            return _route.apply(this, arguments);
+          }
+          function _route() {
+            _route = _asyncToGenerator(_regenerator().m(function _callee12(pathname, params) {
+              var serial, _t29;
+              return _regenerator().w(function (_context15) {
+                while (1) switch (_context15.n) {
+                  case 0:
+                    if (!(pathname === '/online/search')) {
+                      _context15.n = 2;
+                      break;
+                    }
+                    serial = params.get('serial');
+                    _context15.n = 1;
+                    return findPages({
+                      title: params.get('title') || '',
+                      original: params.get('original') || params.get('title_original') || '',
+                      query: params.get('query') || params.get('Query') || '',
+                      year: params.get('year') || null,
+                      yearEnd: params.get('year_end') || null,
+                      serial: serial === null || serial === '' ? undefined : serial === '1' || serial === 'true',
+                      titles: params.getAll ? params.getAll('alt') : []
+                    });
+                  case 1:
+                    _t29 = _context15.v;
+                    return _context15.a(2, {
+                      pages: _t29
+                    });
+                  case 2:
+                    if (!(pathname === '/online/page')) {
+                      _context15.n = 3;
+                      break;
+                    }
+                    return _context15.a(2, loadPage(params.get('url') || ''));
+                  case 3:
+                    if (!(pathname === '/online/stream')) {
+                      _context15.n = 4;
+                      break;
+                    }
+                    return _context15.a(2, stream(params.get('url') || '', params.get('referer') ? checkUrl(params.get('referer'), false) : ''));
+                  case 4:
+                    return _context15.a(2, null);
+                }
+              }, _callee12);
+            }));
+            return _route.apply(this, arguments);
+          }
+          return {
+            findPages: findPages,
+            loadPage: loadPage,
+            loadBackup: loadBackup,
+            stream: stream,
+            route: route,
+            forget: forget,
+            lastFail: function lastFail() {
+              return _lastFail;
+            }
+          };
+        }
+        module.exports = {
+          PLAYER_HOSTS: PLAYER_HOSTS,
+          decodePlayerjs: decodePlayerjs,
+          parseEpisodeLinks: parseEpisodeLinks,
+          createOnline: createOnline,
+          parsePlayers: parsePlayers,
+          parsePlaylist: parsePlaylist,
+          parsePlayerjs: parsePlayerjs,
+          parseQualities: parseQualities,
+          parseSubtitles: parseSubtitles,
+          toStream: toStream,
+          seasonOf: seasonOf,
+          episodeOf: episodeOf
+        };
+      }],
+      "lib/jackett.js": [{}, function (module, exports, require) {
+        'use strict';
+        function toJackett(r, base) {
+          var page = r.page,
+            torrent = r.torrent,
+            meta = r.meta,
+            peers = r.peers;
+          var title = torrent.name || page.title;
+          if (page.original && title.toLowerCase().indexOf(page.original.toLowerCase()) < 0) title += ' / ' + page.original;
+          if (page.year && title.indexOf(String(page.year)) < 0) title += ' (' + page.year + ')';
+          if (torrent.label && torrent.label !== torrent.name && title.indexOf(torrent.label) < 0) title += ' [' + torrent.label + ']';
+          var serial = /сезон|season|сері[яї]|серии/i.test(torrent.name + ' ' + page.title);
+          var created = meta && meta.created ? new Date(meta.created * 1000) : null;
+          return {
+            Tracker: 'UAKino',
+            TrackerId: 'uakino',
+            TrackerType: 'public',
+            CategoryDesc: serial ? 'TV' : 'Movies',
+            Category: serial ? [5000] : [2000],
+            Title: title,
+            Guid: torrent.url,
+            Link: base + '/download?url=' + encodeURIComponent(torrent.url),
+            Details: page.url,
+            Poster: page.poster || null,
+            PublishDate: (created && !isNaN(created) ? created : new Date()).toISOString(),
+            Size: meta ? meta.size : 0,
+            Files: meta ? meta.files : null,
+            Seeders: peers ? peers.seeders : 0,
+            Peers: peers ? peers.leechers : 0,
+            InfoHash: meta ? meta.infoHash : null,
+            MagnetUri: meta ? meta.magnet : null,
+            DownloadVolumeFactor: 0,
+            UploadVolumeFactor: 1
+          };
+        }
+        module.exports = {
+          toJackett: toJackett
+        };
+      }],
+      "lib/search.js": [{
+        "./parse": "lib/parse.js"
+      }, function (module, exports, require) {
+        'use strict';
+        var parse = require('./parse');
+        function simplify(q) {
+          return q.split(/[:–—(]/)[0].replace(/[^0-9a-zA-ZÀ-ɏЀ-ӿ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+        function searchDle(_x14, _x15, _x16, _x17) {
+          return _searchDle.apply(this, arguments);
+        }
+        function _searchDle() {
+          _searchDle = _asyncToGenerator(_regenerator().m(function _callee13(host, query, fetchText, source) {
+            var q, queries, short, errors, ok, _i3, _queries, story, attempts, _i4, _attempts, _attempts$_i, method, url, body, list, err, _t30, _t31;
+            return _regenerator().w(function (_context16) {
+              while (1) switch (_context16.p = _context16.n) {
+                case 0:
+                  source = source || {};
+                  q = String(query || '').trim();
+                  if (!(q.length < 2)) {
+                    _context16.n = 1;
+                    break;
+                  }
+                  return _context16.a(2, []);
+                case 1:
+                  queries = [q];
+                  short = simplify(q);
+                  if (short.length >= 3 && short.toLowerCase() !== q.toLowerCase()) queries.push(short);
+                  errors = [];
+                  ok = false;
+                  _i3 = 0, _queries = queries;
+                case 2:
+                  if (!(_i3 < _queries.length)) {
+                    _context16.n = 10;
+                    break;
+                  }
+                  story = _queries[_i3];
+                  attempts = source.searchPath ? [['GET', host + source.searchPath + encodeURIComponent(story), null]] : [['POST', host + '/index.php?do=search', 'do=search&subaction=search&search_start=0&full_search=0&result_from=1&story=' + encodeURIComponent(story)], ['GET', host + '/index.php?do=search&subaction=search&story=' + encodeURIComponent(story), null]];
+                  _i4 = 0, _attempts = attempts;
+                case 3:
+                  if (!(_i4 < _attempts.length)) {
+                    _context16.n = 9;
+                    break;
+                  }
+                  _attempts$_i = _slicedToArray(_attempts[_i4], 3), method = _attempts$_i[0], url = _attempts$_i[1], body = _attempts$_i[2];
+                  _context16.p = 4;
+                  _t30 = parse;
+                  _context16.n = 5;
+                  return fetchText(url, method === 'POST' ? {
+                    method: method,
+                    body: body
+                  } : {});
+                case 5:
+                  list = _t30.parseList.call(_t30, _context16.v, host, source.linkRe);
+                  ok = true;
+                  if (!list.length) {
+                    _context16.n = 6;
+                    break;
+                  }
+                  return _context16.a(2, list);
+                case 6:
+                  _context16.n = 8;
+                  break;
+                case 7:
+                  _context16.p = 7;
+                  _t31 = _context16.v;
+                  errors.push(method + ': ' + _t31.message);
+                case 8:
+                  _i4++;
+                  _context16.n = 3;
+                  break;
+                case 9:
+                  _i3++;
+                  _context16.n = 2;
+                  break;
+                case 10:
+                  if (ok) {
+                    _context16.n = 11;
+                    break;
+                  }
+                  err = new Error('пошук не вдався (' + errors.join('; ') + ')');
+                  err.status = 502;
+                  throw err;
+                case 11:
+                  return _context16.a(2, []);
+              }
+            }, _callee13, null, [[4, 7]]);
+          }));
+          return _searchDle.apply(this, arguments);
+        }
+        module.exports = {
+          searchDle: searchDle,
+          simplify: simplify
+        };
+      }],
+      "lib/sources.js": [{}, function (module, exports, require) {
+        'use strict';
+        var SOURCES = [{
+          id: 'uakino',
+          name: 'UAKino',
+          host: 'https://uakino.best',
+          torrents: true
+        }, {
+          id: 'uaserials',
+          name: 'UASerials',
+          host: 'https://uaserials.my'
+        }, {
+          id: 'uaflix',
+          name: 'UAFlix',
+          host: 'https://uafix.net',
+          linkRe: /^\/(?!page\/|tags\/|xfsearch\/|user\/|index)[a-z-]+\/[a-z0-9-]+\/$/
+        }, {
+          id: 'eneyida',
+          name: 'Eneyida',
+          host: 'https://eneyida.tv'
+        }, {
+          id: 'uafilm',
+          name: 'UAFilm',
+          host: 'https://klonua.com'
+        }, {
+          id: 'kinotron',
+          name: 'Kinotron',
+          host: 'https://kinotron.tv',
+          fallbackFor: 'uafilm'
+        }, {
+          id: 'anitube',
+          name: 'AniTube',
+          host: 'https://anitube.in.ua',
+          anime: true
+        }, {
+          id: 'animeua',
+          name: 'AnimeUA',
+          host: 'https://animeua.club',
+          anime: true
+        }];
+        function getSource(id) {
+          return SOURCES.filter(function (s) {
+            return s.id === id;
+          })[0] || null;
+        }
+        module.exports = {
+          SOURCES: SOURCES,
+          getSource: getSource
+        };
+      }]
+    };
+    var __cache = {};
+    function __load(id) {
+      if (__cache[id]) return __cache[id].exports;
+      var mod = __modules[id];
+      var module = __cache[id] = {
+        exports: {}
+      };
+      mod[1](module, module.exports, function (spec) {
+        if (!mod[0][spec]) throw new Error('module not bundled: ' + spec);
+        return __load(mod[0][spec]);
+      });
+      return module.exports;
+    }
+    return __load("lib/client.js");
+  }();
+  if (window.uaLocalLoaded) return;
+  window.uaLocalLoaded = true;
+  // Lampa adapters based on public catalog formats in CakesTwix/cloudstream-extensions-uk.
+  // Only metadata and ordinary player pages are fetched. No Android binaries are loaded.
+  // MoviesTape uses a catalog search and a separate PlayerJS frame for each release.
+  function moviesTape(src,fetchText){
+    var host=src.host;
+    function textOf(s){
+      var tpl=document.createElement('template');
+      tpl.innerHTML=String(s||'');
+      return (tpl.content.textContent||'').replace(/\s+/g,' ').trim();
+    }
+    function norm(s){return textOf(s).toLowerCase().replace(/[^a-z0-9а-яіїєґ]+/g,' ').trim();}
+    function search(q){
+      var keys=[q.title,q.original].filter(function(t,i,a){return t&&a.indexOf(t)===i;});
+      function attempt(index){
+        if(!keys[index])return Promise.resolve([]);
+        var term=encodeURIComponent(keys[index]);
+        return fetchText(host+'/engine/ajax/fastsearch.php?q='+term+'&scope=full&page=1&sort=relevance',
+          {xhr:true,referer:host+'/search/?q='+term}).then(function(raw){
+          var rows=(typeof raw==='string'?JSON.parse(raw):raw).results||[];
+          var seen={},found=[];
+          rows.forEach(function(r){
+            var path=new URL(r.url,host+'/');
+            if(path.origin!==host||!/^\/katalog_(filmiv|serialiv)\//.test(path.pathname)||seen[path.href])return;
+            var serial=path.pathname.indexOf('/katalog_serialiv/')===0;
+            var title=textOf(r.quick_title||r.title),orig=textOf(r.original_title);
+            var score=0;
+            keys.forEach(function(key){
+              var value=norm(key);
+              [norm(title),norm(orig)].forEach(function(t){
+                if(t&&value&&t===value)score=Math.max(score,100);
+                else if(value&&(' '+t+' ').indexOf(' '+value+' ')>=0)score=Math.max(score,65);
+              });
+            });
+            if(!score||!title)return;
+            if(!!q.serial!==serial)score-=40;
+            if(q.year&&r.year)score+=Number(q.year)===Number(r.year)?8:-18;
+            seen[path.href]=true;
+            found.push({url:path.href,title:title,original:orig,year:r.year,poster:r.image,score:score});
+          });
+          return found.sort(function(a,b){return b.score-a.score;});
+        }).catch(function(){return [];}).then(function(rows){
+          if(index+1>=keys.length||(rows.length&&rows[0].score>=80))return rows;
+          return attempt(index+1).then(function(other){
+            return other.length&&(!rows.length||other[0].score>rows[0].score)?other:rows;
+          });
+        });
+      }
+      return attempt(0);
+    }
+    function checked(path,base){
+      var url=new URL(path,base);
+      if(!/^https:\/\/(?:creavio\.online|sniplyo\.online|moviestape\.lat)$/.test(url.origin))throw Error('MoviesTape · непідтримуваний плеєр');
+      return url.href;
+    }
+    function loadPage(url){
+      return fetchText(url,{}).then(function(html){
+        var tpl=document.createElement('template');
+        tpl.innerHTML=html;
+        var frame=tpl.content.querySelector('iframe#pl[src],.video iframe[src*="stream.php"]');
+        if(!frame)throw Error('MoviesTape · немає плеєра');
+        var player=checked(frame.getAttribute('src'),url);
+        var dub=html.match(/Переклад\s*:\s*<\/strong>\s*([^<]+)/i);
+        var voice=dub?textOf(dub[1]):'MoviesTape';
+        var series=url.indexOf('/katalog_serialiv/')>=0;
+        var items=[];
+        function parse(nodes,season,group){
+          nodes.forEach(function(node,i){
+            var title=textOf(node.title),m=title.match(/(?:сезон\s*(\d+)|(\d+)\s*сезон)/i);
+            if(Array.isArray(node.folder)){
+              var special=/спецвипуск/i.test(title);
+              parse(node.folder,m?Number(m[1]||m[2]):special?'0':season,m||special?group:title||group);
+              return;
+            }
+            if(!node.file||/трейлер/i.test(title))return;
+            var quality={},best='',height=-1;
+            String(node.file).split(/,(?=\s*\[)/).forEach(function(part){
+              var label=part.match(/^\s*\[([^\]]+)\]\s*/);
+              var link=checked(part.replace(/^\s*\[[^\]]+\]\s*/,'').trim(),player);
+              var h=resolution(label&&label[1]);
+              if(label)quality[label[1]]=link;
+              if(h>height){height=h;best=link;}
+            });
+            var ep=title.match(/^(?:серія\s*)?(\d+)/i);
+            items.push({title:title||'Дивитися',group:group,season:season,episode:series?(ep?Number(ep[1]):i+1):null,
+              stream:{url:best,height:height,quality:Object.keys(quality).length?quality:null}});
+          });
+        }
+        return fetchText(player,{referer:url}).then(function(raw){
+          var m=raw.match(/\b(pl|file)\s*:\s*["']([^"']+)["']/i);
+          if(!m)throw Error('MoviesTape · джерело не надало відео');
+          var path=m[2].replace(/\\\//g,'/');
+          if(m[1].toLowerCase()==='file')return [{file:path}];
+          return fetchText(checked(path,player),{referer:player}).then(function(data){
+            return typeof data==='string'?JSON.parse(data):data;
+          });
+        }).then(function(nodes){
+          if(!Array.isArray(nodes))throw Error('MoviesTape · формат плейлиста не підтримується');
+          parse(nodes,null,voice);
+          return {items:items};
+        });
+      });
+    }
+    return {findPages:search,loadPage:loadPage};
+  }
+  var extraSites=[
+    ['moviestape','MoviesTape','moviestape.lat'],
+    ['bamboo','BambooUA','bambooua.com','article.swiper-slide','a.link-title','h2.label-3'],
+    ['cikava','Цікава Ідея','cikava-ideya.top','.th-item','.th-in','.th-title'],
+    ['doramy','Doramy World','doramy.world','article.type-dorama,article.type-show,article.type-film','h3.post-title a','h3.post-title span'],
+    ['vezha','KinoVezha','kinovezha.tv','.movie-item','.movie-item__link','.movie-item__title'],
+    ['serialno','Serialno','serialno.tv','.th-item','.th-in','.th-title'],
+    ['ufdub','UFDub','ufdub.com','.short','.short-t','.short-t'],
+    ['cx','UAKino CX','uakino.cx','.grid-items__item,.item','a.item__title,a[href]','.item__title'],
+    ['simpsons','SimpsonsUA','simpsonsua.tv','#dle-content .movie_item','a','img'],
+    ['animeon','AnimeON','animeon.club'],
+    ['coani','Coani','coani.net'],
+    ['kinostrain','Kinostrain','kinostrain.com'],
+    ['unimay','Unimay','api.unimay.media']
+  ];
+  extraSites.forEach(function(d){
+    UAKinoLib.SOURCES.push({id:d[0],name:d[1],host:'https://'+d[2],adapter:d});
+  });
+  function alternateClient(src,fetchText,base){
+    var serial=src.id==='uaserials';
+    var mirror={id:src.id,name:src.name,host:serial?'https://uaserials.com':src.host,
+      adapter:serial?['','','','.uas-card','a[href]','.uas-card__title']:['','','','.movie-item,.short-item,.shortstory,.movie-img','a.movie-title,a.full-movie,.movie-title a,a[href]','.movie-title,.full-movie-title,.short-title']};
+    var second=catalogClient(mirror,fetchText,serial?UAKinoLib.createClient({source:mirror,fetchText:fetchText}).online:base);
+    var chosen=base;
+    return {
+      findPages:function(q){
+        return second.findPages(q).catch(function(err){
+          if(!serial && (err.status===403||err.status===429))throw err;
+          return [];
+        }).then(function(rows){
+          if(rows.length){chosen=second;return rows;}
+          return base.findPages(q);
+        });
+      },
+      loadPage:function(u){return chosen.loadPage(u);},
+      stream:function(u,r){return chosen.stream(u,r);}
+    };
+  }
+  function catalogClient(src,fetchText,base){
+    if(src.id==='moviestape')return moviesTape(src,fetchText);
+    var id=src.id,host=src.host,d=src.adapter,enc=encodeURIComponent;
+    function json(url){return fetchText(url,{}).then(function(v){return typeof v==='string'?JSON.parse(v):v;});}
+    function doc(html){
+      var tpl=document.createElement('template');
+      tpl.innerHTML=html;
+      return tpl.content;
+    }
+    function all(root,sel){return Array.prototype.slice.call(root.querySelectorAll(sel));}
+    function norm(s){return String(s||'').toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();}
+    function absolute(path){
+      if(!path)return '';
+      try{var url=new URL(path,host+'/');return url.protocol==='https:'?url.href:'';}catch(e){return '';}
+    }
+    function number(t){return Number((String(t).match(/\d+/)||[])[0])||null;}
+    function page(title,path,original,year){
+      return {title:String(title||'').trim(),url:absolute(path),original:original||'',year:year||''};
+    }
+    function cards(html){
+      return all(doc(html),d[3]).map(function(el){
+        var a=(el.matches(d[4])?el:el.querySelector(d[4]))||el.querySelector('a[href]');
+        if(id==='uakino')a=el.querySelector('a.movie-title[href],a.full-movie[href]')||a;
+        var t=el.querySelector(d[5])||a;
+        if(!a||!t)return null;
+        var title=t.textContent.trim()||t.getAttribute('alt')||a.getAttribute('title');
+        if(id==='simpsons'&&!title){
+          var path=(t.getAttribute('src')||'').split('/').pop().split('.')[0];
+          title=path.replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[-_]/g,' ');
+        }
+        if(id==='simpsons'&&/\/simpsony\/?$/.test(a.getAttribute('href')))title='Сімпсони';
+        var quality=all(el,'.item__label,.quality,.fquality,.movie-quality,.full-quality,.film-quality,.short-quality,.uas-card__quality,.th-quality').map(function(tag){return tag.textContent;}).join(' ');
+        if(id==='uakino'){
+          var yearNode=el.querySelector('a[href*="/find/year/"]'),badge=el.querySelector('.full-season');
+          var row=page(title,a.getAttribute('href').replace(/^http:\/\/uakino\.best\//,'https://uakino.best/'),'',yearNode&&number(yearNode.textContent));
+          row.quality=quality;
+          row.season=badge&&number(badge.textContent);
+          return row;
+        }
+        var orig=el.querySelector('.uas-card__orig,.short-t-or');
+        var result=page(title,a.getAttribute('href'),id==='simpsons'&&title==='Сімпсони'?'The Simpsons':orig&&orig.textContent);
+        result.quality=quality;
+        return result;
+      });
+    }
+    function search(q){
+      var key=enc(q);
+      if(id==='animeon')return json(host+'/api/anime?search='+key).then(function(v){
+        return (v.results||[]).map(function(r){return page(r.titleUa,'/anime/'+r.id,r.titleEn||r.slug,r.year);});
+      });
+      if(id==='unimay')return json(host+'/v1/release/search?title='+key+'&page=0').then(function(v){
+        return (v.content||[]).map(function(r){return page(r.names.ukr,'/v1/release?code='+enc(r.code),r.names.eng);});
+      });
+      if(id==='coani')return json(host+'/api/public/film/catalog?search='+key).then(function(v){
+        return (v.data||[]).map(function(row){var r=row.data;return page(r.name,'/catalog/'+enc(r.film_seo_slug||r.filmSeoSlug)+'/'+enc(r.seo_slug||r.seoSlug),r.originalName);});
+      });
+      if(id==='kinostrain')return json('https://api.kinostrain.com/api/search?q='+key+'&limit=10').then(function(v){
+        return (v.data||[]).map(function(r){
+          return page(r.name,r.type==='movie'?'/movie-'+enc(r.slug):'/'+enc(r.slug)+'/season-'+(r.firstReadySeason&&r.firstReadySeason.number||1),r.originalName,r.yearStart);
+        });
+      });
+      if(id==='simpsons')return Promise.all(['','page/2/'].map(function(end){
+        return fetchText(host+'/multserialy-ukrainskoyu/'+end,{}).then(cards).catch(function(){return [];});
+      })).then(function(v){return v[0].concat(v[1]);});
+      if(id==='uakino')return fetchText(host+'/search/'+key+'/',{}).then(cards);
+      var opts={},url=host+'/';
+      if(id==='doramy')return fetchText(url+'?s='+key,{}).then(cards).then(function(rows){
+        return rows.length?rows:fetchText(url+'?s='+key+'&post_type=dorama',{}).then(cards);
+      });
+      else if(id==='cx')url+='index.php?do=search&subaction=search&story='+key;
+      else if(id==='uaserials')url+='search/'+key+'/';
+      else{
+        if(id==='ufdub')url+='index.php?do=search';
+        opts.body='do=search&subaction=search&story='+key;
+      }
+      return fetchText(url,opts).then(cards);
+    }
+    function findPages(query){
+      var titles=[query.title,query.original].filter(Boolean);
+      function ranked(rows){
+        var seen={};
+        return rows.filter(function(p){
+          if(!p||!p.title||p.url.indexOf(host+'/')!==0||seen[p.url])return false;
+          seen[p.url]=true;
+          p.score=0;
+          titles.forEach(function(t){
+            var key=norm(t);
+            if(!key)return;
+            [norm(p.title),norm(p.original)].forEach(function(s){
+              if(s===key)p.score=Math.max(p.score,100);
+              else if((' '+s+' ').indexOf(' '+key+' ')>=0)p.score=Math.max(p.score,75);
+            });
+          });
+          if(!p.score)return false;
+          if(p.year && query.year)p.score+=String(p.year)===query.year?8:-40;
+          return true;
+        }).sort(function(a,b){return b.score-a.score;});
+      }
+      return search(titles[0]).then(ranked).then(function(rows){
+        if(id==='simpsons'&&rows.length){
+          var parent=rows[0];
+          return fetchText(parent.url,{}).then(function(html){
+            var seasons=[];
+            all(doc(html),'#dle-content .movie_item a[href],a[href*="sezon-"]').forEach(function(a){
+              var link=absolute(a.getAttribute('href'));
+              var m=link.match(/(?:sezon-?|\/s)(\d+)\/?$/i);
+              if(!m||link.indexOf(host+'/')!==0||seasons.some(function(p){return p.url===link;}))return;
+              seasons.push({title:parent.title+' · Сезон '+m[1],url:link,season:+m[1],score:parent.score});
+            });
+            return seasons.length?seasons.sort(function(a,b){return a.season-b.season;}):rows;
+          });
+        }
+        if(rows.length||id==='simpsons'||!titles[1]||norm(titles[1])===norm(titles[0]))return rows;
+        return search(titles[1]).then(ranked);
+      });
+    }
+    function item(url,voice,ep,season,direct){
+      var it={group:voice||src.name,episode:ep||null,season:season||null,title:ep?'Серія '+ep:src.name,url:url};
+      if(direct)it.stream={url:url};
+      return it;
+    }
+    function pack(items){
+      return {items:items.filter(function(it){return it&&it.url;}).sort(function(a,b){return a.episode-b.episode;})};
+    }
+    function nuxt(root){
+      var tag=root.querySelector('#__NUXT_DATA__');
+      if(!tag)return [];
+      var nodes=JSON.parse(tag.textContent),items=[];
+      function ref(i){return typeof i==='number'?nodes[i]:i;}
+      nodes.forEach(function(s){
+        if(!s||s.playerData==null)return;
+        var data=ref(s.playerData)||{},season=ref(s.number)||1;
+        var eps=ref(s.episodes)||[];
+        if(!Array.isArray(eps)||!eps.length)eps=[null];
+        eps.forEach(function(idx,i){
+          var ep=ref(idx),n=ep?ref(ep.number)||i+1:1;
+          var players=ref(data[n])||data;
+          Object.keys(players).forEach(function(key){
+            var links=ref(players[key]);
+            if(!Array.isArray(links))return;
+            links.forEach(function(raw){
+              var rec=ref(raw);
+              if(!rec||rec.link==null)return;
+              var url=absolute(ref(rec.link));
+              items.push(item(url,ref(rec.name)||key,ep?n:null,season,/\.(m3u8|mp4)(\?|$)/i.test(url)));
+            });
+          });
+        });
+      });
+      return items;
+    }
+    function anime(url){
+      var api=host+'/api/player/'+number(url.split('/').pop());
+      return json(api+'/translations').then(function(data){
+        var jobs=[];
+        (data.translations||[]).forEach(function(t){
+          (t.player||[]).forEach(function(pl){
+            if(!/ashdi|tortuga|playerjs|direct/i.test(pl.name))return;
+            jobs.push(json(api+'/episodes?take=1000&playerId='+enc(pl.id)+'&translationId='+enc(t.translation.id)+'&skip=0&includeAlternative=false').then(function(v){
+              return (v.episodes||[]).map(function(e){
+                return item(host+'/api/player/'+enc(e.id)+'/episode',t.translation.name+' · '+pl.name,e.episode,1);
+              });
+            }).catch(function(){return [];}));
+          });
+        });
+        return Promise.all(jobs).then(function(parts){return pack([].concat.apply([],parts));});
+      });
+    }
+    function loadPage(url){
+      if(id==='unimay')return json(url).then(function(v){
+        return pack((v.playlist||[]).map(function(ep){return item(absolute(ep.hls&&ep.hls.master),src.name,ep.number,1,true);}));
+      });
+      if(id==='coani'){
+        var api=host+'/api/public/film/season';
+        return json(api+'?slug='+url.split('/').pop()).then(function(v){
+          return json(api+'/'+enc(v.data.id)+'/series');
+        }).then(function(v){return pack(v.data.map(function(row){
+          var e=row.data;return e&&item(absolute(e.video),e.voice_type||e.voiceType,e.number,null,true);
+        }));});
+      }
+      if(id==='animeon')return anime(url);
+      if(['ufdub','cikava','doramy','kinostrain','simpsons','bamboo'].indexOf(id)<0)return base.loadPage(url);
+      return fetchText(url,{}).then(function(html){
+        var root=doc(html),items=[];
+        if(id==='kinostrain')items=nuxt(root);
+        if(id==='ufdub'){
+          var input=root.querySelector('iframe[src*="video.ufdub.com"],input[value*="video.ufdub.com"]');
+          var player=input&&absolute(input.getAttribute('src')||input.getAttribute('value'));
+          if(player&&player.indexOf('https://video.ufdub.com/')===0)return fetchText(player,{referer:url}).then(function(body){
+            var links=body.match(/https:\/\/ufdub\.com\/video\/VIDEOS\.php\?[^'"<>\r\n]+/g)||[];
+            return pack(links.map(function(link,i){
+              var params=new URL(link).searchParams,t=params.get('Seriya')||'';
+              if(/трейлер|trailer/i.test(t))return null;
+              var it=item(absolute(link),params.get('TAB')||src.name,number(t)||i+1,null,true);
+              it.title=t||it.title;
+              return it;
+            }));
+          });
+        }
+        if(id==='bamboo'){
+          var playlist=html.match(/(?:const|var|let)\s+playlist\s*=\s*(\[[\s\S]*?\])\s*;/);
+          function walk(nodes,voice,season){
+            nodes.forEach(function(node,i){
+              if(Array.isArray(node.folder)){
+                var isSeason=/сезон|season/i.test(node.title);
+                walk(node.folder,isSeason?voice:node.title,isSeason?number(node.title):season);
+              }else if(node.file && !/трейлер|trailer/i.test(node.title)){
+                var file=absolute(node.file),ep=number(node.title);
+                items.push(item(file,voice,ep||(nodes.length>1?i+1:null),season,/\.(mp4|m3u8)(\?|$)/i.test(file)));
+              }
+            });
+          }
+          if(playlist)walk(JSON.parse(playlist[1]),src.name,null);
+        }
+        if(id==='cikava'){
+          var found=html.match(/switches\s*=\s*Object\((\{[\s\S]*?\})\s*\);/);
+          var data=found&&JSON.parse(found[1]).Player1;
+          if(typeof data==='string')items.push(item(absolute(data)));
+          else Object.keys(data||{}).forEach(function(s){
+            Object.keys(data[s]).forEach(function(e){items.push(item(absolute(data[s][e]),src.name,number(e),number(s)));});
+          });
+        }
+        if(id==='doramy'){
+          var voices={};
+          all(root,'button.player-voice-btn').forEach(function(btn,i){voices[btn.getAttribute('data-translation')||i]=btn.textContent.trim();});
+          all(root,'div.player-episodes').forEach(function(group){
+            all(group,'button.player-episode-btn[data-src]').forEach(function(btn,i){
+              items.push(item(absolute(btn.getAttribute('data-src')),voices[group.getAttribute('data-translation')||0],number(btn.textContent)||i+1,Number(group.getAttribute('data-season')||0)+1));
+            });
+          });
+          if(!items.length)all(root,'button.player-voice-btn[data-src]').forEach(function(btn){items.push(item(absolute(btn.getAttribute('data-src')),btn.textContent.trim()));});
+        }
+        if(id==='simpsons'){
+          all(root,'#dle-content .movie_item a[href]').forEach(function(a){
+            var href=absolute(a.getAttribute('href')),m=href.match(/(\d+)-seriya/);
+            if(m)items.push(item(href,src.name,+m[1],number(url.split('/').filter(Boolean).pop())));
+          });
+        }
+        return items.length?pack(items):base.loadPage(url);
+      });
+    }
+    function stream(url,referer){
+      if(id==='animeon')return json(url).then(function(v){
+        var link=v.videoUrl||v.fileUrl;
+        return /\.(mp4|m3u8)(\?|$)/i.test(link)?{url:link}:base.stream(link,referer);
+      });
+      if(id==='simpsons'&&url.indexOf(host+'/')===0)return base.loadPage(url).then(function(v){
+        var ep=v.items[0];return ep.stream||base.stream(ep.url,url);
+      });
+      return base.stream(url,referer);
+    }
+    return {findPages:findPages,loadPage:loadPage,stream:stream};
+  }
+  // GitHub Pages serves only this script. Network requests run on the Lampa device.
+  var relay='',guest='',transport=null;
+  var mode='auto'; // auto, direct or the URL of your own UA Local server
+  var autoVoices=true; // Can also be changed in Lampa settings
+  function getOption(key,fallback){
+    try{return Lampa.Storage.get(key,fallback);}catch(e){return fallback;}
+  }
+  mode=getOption('ual_transport',mode);
+  autoVoices=getOption('ual_auto_voices',autoVoices)!==false;
+  function settings(){
+    var api=Lampa.SettingsApi;
+    if(!api||!api.addComponent||!api.addParam)return;
+    api.addComponent({component:'ua_local',name:'UA Local',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9z"/></svg>'});
+    api.addParam({component:'ua_local',param:{name:'ual_transport',type:'input',values:'',default:mode},
+      field:{name:'Підключення',description:'auto — HAOS на цьому ж хості або напряму. direct — напряму. Можна вказати адресу власного UA Local із портом. Після зміни перезапустіть Lampa.'}});
+    api.addParam({component:'ua_local',param:{name:'ual_auto_voices',type:'trigger',default:autoVoices},
+      field:{name:'Автопошук озвучок',description:'Шукати під час відкриття картки. Після зміни перезапустіть Lampa.'}});
+  }
+  function connect(){
+    if(transport)return transport;
+    transport=new Promise(function(done){
+      var base=String(mode||'auto').trim().replace(/\/+$/,'');
+      if(base==='auto'){
+        if(location.protocol!=='http:'||!location.hostname)return done();
+        base='http://'+location.hostname+':8787';
+      }
+      if(!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(base))return done();
+      var xhr=new XMLHttpRequest();
+      try{
+        xhr.open('GET',base+'/',true);
+        xhr.timeout=2200;
+        xhr.onload=function(){
+          if(xhr.status===200&&xhr.responseText.indexOf('UA Local працює.')===0){
+            relay=base+'/source';
+            if(window.crypto&&window.crypto.getRandomValues){
+              var bytes=new Uint8Array(16);
+              window.crypto.getRandomValues(bytes);
+              for(var i=0;i<bytes.length;i++)guest+=('0'+bytes[i].toString(16)).slice(-2);
+            }
+          }
+          done();
+        };
+        xhr.onerror=xhr.ontimeout=xhr.onabort=function(){done();};
+        xhr.send();
+      }catch(e){done();}
+    });
+    return transport;
+  }
+  function request(url,opts){
+    return connect().then(function(){return sendRequest(url,opts);});
+  }
+  function sendRequest(url, opts) {
+    opts = opts || {};
+    return new Promise(function(resolve,reject){
+      var net = new Lampa.Reguest();
+      net.timeout(17000);
+      var nativeMode = !relay && window.AndroidJS && net.native;
+      var headers = {};
+      if (nativeMode && opts.referer) headers.Referer = opts.referer;
+      if (nativeMode && opts.xhr) headers['X-Requested-With']='XMLHttpRequest';
+      var target = relay ? relay+'?url='+encodeURIComponent(url)+'&ref='+encodeURIComponent(opts.referer||'')+'&xhr='+(opts.xhr?1:0) : url;
+      if(relay && guest && /^https:\/\/(www\.)?uakino\.best\//i.test(url))target+='&guest='+guest;
+      net[nativeMode?'native':'silent'](target,resolve,function(r){
+        var error=new Error('Помилка мережі '+(r && r.status || ''));
+        error.status=Number(r && r.status || 0);
+        reject(error);
+      },opts.body||false,{dataType:'text',headers:headers});
+    });
+  }
+  function clean(s){return String(s||'').replace(/[<>&]/g,'').slice(0,160);}
+  function artwork(path,size){
+    if(!path)return '';
+    if(/^https?:\/\//i.test(path))return path;
+    try{return Lampa.TMDB.image('t/p/'+size+path)||'';}catch(e){return '';}
+  }
+  function seasonDetails(movie,season,done){
+    var api=Lampa.TMDB;
+    if(!api || !api.api || !api.key || !/^\d+$/.test(String(movie.id)) ||
+       (movie.source && !/^(tmdb|cub)$/i.test(movie.source)))return;
+    if(!season && Number(movie.number_of_seasons)>1)return;
+    season=season||1;
+    if(!/^\d+$/.test(String(season)))return;
+    try{
+      var net=new Lampa.Reguest();
+      net.timeout(9000);
+      net.silent(api.api('tv/'+movie.id+'/season/'+season+'?api_key='+encodeURIComponent(api.key())+'&language=uk-UA'),function(json){
+        var map={};
+        if(json && Array.isArray(json.episodes)){
+          json.episodes.forEach(function(ep){map[ep.episode_number]=ep;});
+          done(map);
+        }
+      },function(){});
+    }catch(e){}
+  }
+  function resolution(value){
+    if(!value)return 0;
+    if(typeof value==='object')return resolution(Object.keys(value).join(' '));
+    var text=String(value).replace(/(\d)р/gi,'$1p');
+    if(/(?:^|[^a-z0-9])(?:4k|uhd|2160p?|3840x2160)(?![a-z0-9])/i.test(text))return 2160;
+    if(/(?:^|[^a-z0-9])(?:fhd|full[ -]?hd|1080p?|1920x1080)(?![a-z0-9])/i.test(text))return 1080;
+    return /(?:^|[^a-z0-9])(?:hd|720p?|1280x720)(?![a-z0-9])/i.test(text)?720:0;
+  }
+  function streamHeight(stream){
+    if(!stream)return 0;
+    var hint=(String(stream.url||'').split('?')[0].match(/(?:^|[/_.-])(2160p|1080p|720p|4k)(?=[/_.-]|$)/i)||[])[1];
+    return Math.max(resolution(hint),resolution(stream.quality),resolution(stream.qualityLabel),resolution(stream.height));
+  }
+  function badge(el,h){
+    var text=h>=2160?'4K':h>=1080?'FHD':h>=720?'HD':'';
+    var tag=el.children('.ual-quality');
+    if(!text){tag.remove();return;}
+    if(!tag.length)tag=$('<b class="ual-quality"></b>').prependTo(el);
+    tag.text(text);
+  }
+  function timeline(movie,season,it,index,series){
+    var name=movie.original_name||movie.original_title||movie.name||movie.title||String(movie.id);
+    var n=series?Number(it.episode!=null?it.episode:index+1):null;
+    var s=series?Number(season||1):null;
+    var key=series?[s,s>10?':':'',n,name].join(''):name;
+    var hash=Lampa.Utils&&Lampa.Utils.hash?Lampa.Utils.hash(key):key;
+    var tl=Lampa.Timeline;
+    if(tl&&tl.view){
+      try{return tl.view(hash,tl.link?tl.link(movie,s,n):undefined);}catch(e){}
+    }
+    var storageKey='ua_local_time_'+hash;
+    var t=Lampa.Storage&&Lampa.Storage.get(storageKey,{})||{};
+    return {hash:hash,time:t.time||0,duration:t.duration||0,percent:t.percent||0,
+      handler:function(percent,time,duration){
+        if(Lampa.Storage)Lampa.Storage.set(storageKey,{percent:percent,time:time,duration:duration});
+      }};
+  }
+  function progress(t){
+    return Math.min(100,Math.max(0,Number(t.percent)||(t.duration?100*t.time/t.duration:0)||0));
+  }
+  function meter(box,t){
+    var value=progress(t);
+    var bar=$('<div class="ual-meter" role="progressbar"><div></div></div>').appendTo(box);
+    bar.attr('aria-label','Переглянуто').attr('aria-valuenow',Math.round(value));
+    bar.children().css('width',value+'%');
+    return bar;
+  }
+  var playing=null,observeSize=null;
+  function stopMeter(){
+    if(!playing)return;
+    playing.bar.remove();
+    playing=null;
+  }
+  if(Lampa.Player&&Lampa.Player.listener&&Lampa.Player.listener.follow&&Lampa.PlayerVideo&&Lampa.PlayerVideo.listener){
+    Lampa.Player.listener.follow('start',function(event){
+      stopMeter();
+      var video=event&&(event.data||event);
+      if(!video||!video.uaLocal||!video.timeline||!Lampa.Player.render){observeSize=null;return;}
+      var container=$(Lampa.Player.render());
+      if(container.length)playing={bar:meter(container,video.timeline).addClass('ual-live'),last:-1,
+        root:container,quality:observeSize,max:0};
+      observeSize=null;
+    });
+    Lampa.PlayerVideo.listener.follow('timeupdate',function(e){
+      if(!playing||!e||!(e.duration>0)||!isFinite(e.current))return;
+      var value=Math.round(1000*Math.max(0,Math.min(1,e.current/e.duration)))/10;
+      if(value===playing.last)return;
+      if(playing.quality&&playing.max<2160){
+        var media=playing.root.find('video')[0];
+        if(media&&media.videoWidth){
+          var w=media.videoWidth,h=media.videoHeight;
+          var high=w>=3840||h>=2160?2160:w>=1920||h>=1080?1080:w>=1280||h>=720?720:0;
+          if(high>playing.max){
+            playing.max=high;
+            playing.quality(high);
+          }
+        }
+      }
+      playing.last=value;
+      playing.bar.attr('aria-valuenow',Math.round(value)).children().css('width',value+'%');
+    });
+    Lampa.Player.listener.follow('destroy',stopMeter);
+    Lampa.Player.listener.follow('close',stopMeter);
+  }
+  function enter(el,action){
+    var last=0;
+    el.on('hover:enter click',function(){
+      if(Date.now()-last<250||!document.body.contains(this))return;
+      last=Date.now();
+      action(this);
+    });
+    return el;
+  }
+  function styles(){
+    if(!document.getElementById('ua-local-grid-style')){
+      $('<style id="ua-local-grid-style"></style>').text([
+        '.ual-meta{margin:0 .42em .65em}',
+        '.ual-options{display:flex;align-items:baseline;margin-bottom:.25em}',
+        '.ual-options small{flex:0 0 6em;color:#b2c6d6;font-size:.86em}',
+        '.ual-choices{display:flex;flex-wrap:wrap;min-width:0;flex:1}',
+        '.ual-filter{margin:.22em .5em .22em 0;padding:.55em 1em;color:#e8f1f6;background:#263746;border-radius:.55em;cursor:pointer;font-size:.9em;line-height:1.2;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}',
+        '.ual-filter[aria-pressed=true]{color:#102a32;background:#97f1dd;font-weight:600}',
+        '.ual-filter.focus,.ual-filter:hover{box-shadow:0 0 0 .13em white}',
+        '@media(max-width:600px){.ual-options{display:block}.ual-options small{display:block;margin:.6em 0 .2em}}',
+        '.view--ua-local svg{vertical-align:middle;margin-right:.4em}',
+        '.ual-card{width:100%;min-width:0;margin-top:1em;font-size:.94em;color:#f1f6fa;box-sizing:border-box;text-align:left}',
+        '.ual-card-head{display:flex;align-items:center;flex-wrap:wrap;margin-bottom:.72em}',
+        '.ual-card-head small,.ual-heading{font-size:.74em;letter-spacing:.09em;font-weight:700;text-transform:uppercase;color:#c7d7e6}',
+        '.ual-heading{display:flex;align-items:center;margin:.8em 0 .38em}',
+        '.ual-heading:before{content:"";width:.26em;height:1em;background:#ecf586;margin-right:.55em;border-radius:.15em}',
+        '.ual-card-voices{display:flex;flex-wrap:wrap}',
+        '.ual-card .ual-filter{background:rgba(35,57,77,.9);border:1px solid #678199;color:#f4f9ff;font-weight:600;border-radius:1.4em;max-width:100%;margin:.22em .45em .22em 0;padding:.55em .95em}',
+        '.ual-card .ual-filter[aria-pressed=true]{border-color:#edf588;box-shadow:inset 0 0 0 1px #edf588}',
+        '.ual-card .ual-filter.focus,.ual-card .ual-filter:hover{background:#edf588;color:#142134;box-shadow:0 0 0 .12em white}',
+        '.ual-voice em{font-style:normal;font-weight:400;opacity:.84;font-size:.88em}',
+        '.ual-pending{font-size:.9em;letter-spacing:.03em;text-transform:none;font-weight:400;white-space:pre;margin-left:.28em}',
+        '.ual-filter>*{pointer-events:none}',
+        '.ual-quality{font-size:.76em;font-weight:800;display:inline-block;padding:.12em .52em;background:#edf588;color:#172738;border-radius:.38em;margin-right:.6em;line-height:1.2;vertical-align:.08em}',
+        '.ual-filter.focus .ual-quality,.ual-filter:hover .ual-quality{background:#162e40;color:#f4ff9d}',
+        '.ual-meter{position:absolute;left:0;bottom:0;height:.24em;width:100%;background:rgba(221,237,250,.28);z-index:2;overflow:hidden;pointer-events:none}',
+        '.ual-meter>div{height:100%;background:#eff987}',
+        '.ual-meter.ual-live{height:3px;z-index:30;background:rgba(255,255,255,.15)}',
+        '.ual-alt{display:inline-block;margin:.55em .4em .2em}',
+        '.ual-action{padding:.85em 1em;background:#263746;color:#fff;border-radius:.55em;cursor:pointer;margin:.4em 0}',
+        '.ual-action.focus,.ual-action:hover{background:#97f1dd;color:#102a32}',
+        '.ual-grid{display:flex;flex-wrap:wrap;padding:.08em}',
+        '.ual-tile{box-sizing:border-box;width:23.39%;margin:.8%;overflow:hidden;border-radius:.65em;background:#233141;color:#f1f7fa;cursor:pointer;transition:background .12s,color .12s}',
+        '.ual-tile>*{pointer-events:none}',
+        '.ual-tile.focus,.ual-tile:focus{background:#97f1dd;color:#102a32;outline:0;box-shadow:0 0 0 .14em white}',
+        '@media(hover:hover){.ual-tile:hover{background:#97f1dd;color:#102a32}}',
+        '.ual-row{position:relative;padding-top:56.25%;background:linear-gradient(135deg,#315963,#172234);color:white}',
+        '.ual-row img{position:absolute;inset:0;left:0;top:0;width:100%;height:100%;object-fit:cover}',
+        '.ual-row:after{content:"";position:absolute;bottom:0;left:0;right:0;height:58%;background:linear-gradient(transparent,rgba(4,12,22,.85))}',
+        '.ual-row b,.ual-row i{position:absolute;z-index:1;bottom:.65em}',
+        '.ual-row b{left:.8em;font-size:.92em;font-weight:600;text-shadow:0 1px 3px #101820}',
+        '.ual-row i{right:.65em;width:1.7em;height:1.7em;border-radius:50%;background:#ffffff40}',
+        '.ual-tile.focus i{background:#97f1dd;color:#102a32}',
+        '.ual-row i:before{content:"";position:absolute;top:28%;left:40%;border-left:.58em solid currentColor;border-top:.39em solid transparent;border-bottom:.39em solid transparent}',
+        '.ual-caption{display:block;font-size:.94em;padding:.65em .8em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}',
+        '@media(max-width:900px){.ual-tile{width:48.4%}}',
+        '@media(max-width:480px){.ual-tile{width:98.4%}}'
+      ].join('')).appendTo('head');
+    }
+  }
+  function episodeGrid(title, items, selected, play, back, filters, movie, season, poster, cache, isSeries, open){
+    var box=$('<div class="ual-episodes"></div>');
+    var meta=$('<div class="ual-meta"></div>').appendTo(box);
+    var preferred=filters(meta);
+    var grid=$('<div class="ual-grid"></div>').appendTo(box);
+    var resume=-1;
+    var fallback=artwork(movie.backdrop_path,'w780')||artwork(movie.poster_path,'w500')||artwork(poster,'w500');
+    var painters=[];
+    items.forEach(function(it,i){
+      var num=it.episode!=null?it.episode:i+1;
+      var caption=String(it.title||'').trim();
+      if(!caption || /^(?:(?:серія|епізод|episode)\s*\d+|\d+\s*(?:серія|епізод|episode)?)$/i.test(caption))caption=title;
+      var tile=$('<div class="ual-tile selector" role="button"><div class="ual-row"><img alt="" loading="lazy"><b></b><i></i></div><span class="ual-caption"></span></div>');
+      var photo=tile.find('img'),label=isSeries?'Серія '+num:'Дивитися';
+      tile.find('b').text(label);
+      function paint(ep){
+        var name=ep && ep.name || caption;
+        var src=artwork(ep && ep.still_path,'w300')||fallback;
+        tile.find('span').text(name);
+        tile.attr('title',name).attr('aria-label',label+' '+name);
+        if(src && src!==photo.attr('src')){
+          photo.off('error').on('error',function(){
+            if(fallback && photo.attr('src')!==fallback)photo.attr('src',fallback);
+            else photo.hide();
+          }).show().attr('src',src);
+        }else if(!src)photo.hide();
+      }
+      paint(null);
+      painters.push(function(map){paint(map[it.episode!=null?it.episode:num]);});
+      var t=timeline(movie,season,it,i,isSeries);
+      meter(tile.find('.ual-row'),t);
+      if(resume<0 && progress(t)>0 && progress(t)<90)resume=i;
+      enter(tile,function(){play(i);});
+      grid.append(tile);
+    });
+    function decorate(map){
+      cache[season]=map;
+      painters.forEach(function(draw){draw(map);});
+    }
+    if(cache[season])decorate(cache[season]);
+    else if(isSeries)seasonDetails(movie,season,decorate);
+    var index=selected!=null?selected:Math.max(resume,0);
+    box.resumeTile=grid.children()[index]||grid.children()[0];
+    open(title,box,preferred||box.resumeTile,back);
+  }
+  try{settings();}catch(e){console.warn('UA Local settings',e);}
+  function attachCard(e){
+    var movie=e.data.movie,activity=e.object.activity,root=activity.render();
+    var actions=root.find('.full-start-new__buttons, .full-start__buttons').first();
+    if(!actions.length||root.find('.ual-card').length)return;
+    styles();
+    var start=actions.closest('.full-start-new,.full-start');
+    if(!start.length)start=actions.parent();
+    var btn=$('<div class="full-start__button selector view--ua-local"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 3v18l15-9z"/></svg><span>UA Local</span></div>');
+    var anchor=actions.find('.view--torrent').first();
+    if(anchor.length)anchor.before(btn);else actions.append(btn);
+    var strip=$('<div class="ual-card"></div>').insertAfter(actions);
+    var query={title:movie.title||movie.name,original:movie.original_title||movie.original_name||'',
+      year:String(movie.release_date||movie.first_air_date||'').slice(0,4),
+      yearEnd:String(movie.last_air_date||'').slice(0,4),serial:!!(movie.name||movie.first_air_date),titles:[]};
+    var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
+    var control=Lampa.Controller;
+    function live(){return document.body.contains(strip[0]);}
+    function onCard(){
+      if(!live()||!start[0].getClientRects().length)return false;
+      var name=control.enabled().name;
+      return name==='full_start'||name==='content';
+    }
+    function focusCard(target){
+      if(!onCard())return;
+      if(control.collectionSet)control.collectionSet(start);
+      if(target&&control.collectionFocus)control.collectionFocus(target,start);
+    }
+    // Lampa normally chooses the closest element geometrically. Only override
+    // movement inside our own modal and restore its handlers before closing.
+    function bindGrid(box,preferred){
+      var state=control.enabled(),controller=state.controller;
+      if(state.name!=='modal'||!controller||!control.collectionFocus)return;
+      var lastTile=box.resumeTile,active=preferred;
+      var undo=[];
+      box.on('hover:focus.ual','.selector',function(){
+        active=this;
+        if($(this).hasClass('ual-tile'))lastTile=this;
+      });
+      function move(dir){
+        var el=box.find('.selector.focus')[0]||active;
+        if(!el||!box[0].contains(el))return false;
+        var node=$(el),tiles=box.find('.ual-tile'),target;
+        var season=box.find('.ual-seasons [aria-pressed=true]')[0];
+        var voice=box.find('.ual-voice[aria-pressed=true]')[0];
+        var alt=box.find('.ual-alt')[0],vertical=dir==='up'||dir==='down';
+        if(node.hasClass('ual-tile')){
+          if(!vertical)return false;
+          if(dir==='up'&&el.offsetTop===tiles[0].offsetTop){
+            lastTile=el;
+            target=voice;
+          }else return false;
+        }else if(vertical){
+          if(node.is('[data-season]'))target=dir==='down'?voice:null;
+          else if(node.hasClass('ual-voice'))target=dir==='up'?season:lastTile;
+          else if(el===alt)target=dir==='up'?voice:lastTile;
+          else return false;
+        }else{
+          // Traverse wrapped voice buttons as one ordered list.
+          var options=node.is('[data-season]')?box.find('[data-season]'):box.find('.ual-voice,.ual-alt');
+          var i=options.index(el);
+          if(i<0)return false;
+          target=options[i+(dir==='left'?-1:1)];
+        }
+        if(target){
+          active=target;
+          control.collectionFocus(target,box);
+        }
+        return true;
+      }
+      ['up','down','left','right'].forEach(function(dir){
+        var original=controller[dir];
+        if(typeof original!=='function')return;
+        var wrapper=function(){
+          if(dialog===box&&control.enabled().controller===controller&&document.body.contains(box[0])&&move(dir))return;
+          return original.apply(this,arguments);
+        };
+        controller[dir]=wrapper;
+        undo.push(function(){if(controller[dir]===wrapper)controller[dir]=original;});
+      });
+      box.releaseKeys=function(){undo.forEach(function(f){f();});box.off('.ual');};
+    }
+    function dismiss(){
+      var old=dialog;
+      dialog=null;
+      if(old&&old.releaseKeys)old.releaseKeys();
+      if(old&&document.body.contains(old[0]))Lampa.Modal.close();
+    }
+    function close(){
+      run++;
+      dismiss();
+      during=false;
+      if(!live())return;
+      control.toggle('full_start');
+      if(control.enabled().name!=='full_start'){
+        if(activity.toggle)activity.toggle();
+        else control.toggle('content');
+      }
+      var target=returnTo;
+      if(!target||!start[0].contains(target)||!target.getClientRects().length)target=btn[0];
+      focusCard(target);
+    }
+    function open(title,html,target,back){
+      if(!live())return;
+      dismiss();
+      dialog=html;
+      during=true;
+      Lampa.Modal.open({title:clean(title),html:html,size:'large',select:target,
+        onBack:function(){if(dialog===html)back();}});
+      if(html.resumeTile)bindGrid(html,target);
+    }
+    function menu(title,labels,choose,back){
+      var box=$('<div class="ual-menu"></div>');
+      labels.forEach(function(label,i){
+        enter($('<div class="selector ual-action"></div>').text(label).appendTo(box),function(){
+          if(dialog===box)choose(i);
+        });
+      });
+      open(title,box,box.children()[0],back);
+    }
+    function load(promise,next,back,message){
+      var id=++run;
+      function cancel(){if(id===run){run++;back();}}
+      menu(message||'UA Local',['Завантаження… Скасувати'],cancel,cancel);
+      var owner=dialog;
+      function active(){return id===run && live() && dialog===owner && document.body.contains(owner[0]);}
+      promise.then(function(data){
+        if(active())next(data);
+      }).catch(function(err){
+        if(!active())return;
+        Lampa.Noty.show(clean(err.message)||'Джерело недоступне');
+        back();
+      });
+    }
+    function searchOne(src){
+      return new Promise(function(resolve){
+        var settled=false,usable=false;
+        var timer=setTimeout(function(){finish(null);},15000);
+        function finish(hit){
+          if(settled)return;
+          settled=true;
+          usable=!!hit;
+          clearTimeout(timer);
+          resolve(hit);
+        }
+        function fetchSearch(url,options){
+          if(!live()||(!usable&&settled))return Promise.reject(new Error('Пошук завершено'));
+          return request(url,options);
+        }
+        var online=UAKinoLib.createClient({source:src,fetchText:fetchSearch}).online;
+        if(src.adapter)online=catalogClient(src,fetchSearch,online);
+        else if(src.id==='uaserials'||src.id==='uakino')online=alternateClient(src,fetchSearch,online);
+        Promise.resolve().then(function(){return online.findPages(query);}).then(function(pages){
+          finish(pages&&pages.length?{src:src,online:online,pages:pages,cache:[]}:null);
+        },function(){finish(null);});
+      }).catch(function(){return null;});
+    }
+    function groupPage(hit,j,data){
+      if(!data||!data.items||!data.items.length)throw Error('Відео недоступне');
+      var p=hit.pages[j],series=query.serial||data.items.some(function(it){return it.episode!=null;});
+      var groups=[],seasons=[];
+      data.items.forEach(function(it){
+        var num=it.season!=null?it.season:data.season!=null?data.season:p.season;
+        var season=series?String(num!=null&&num!==''?num:movie.number_of_seasons===1?'1':''):'';
+        var voice=String(it.group||'').trim()||hit.src.name;
+        if(seasons.indexOf(season)<0)seasons.push(season);
+        var same=groups.filter(function(g){return g.season===season&&g.voice===voice;});
+        // Each film stream gets a button. A series groups only distinct episode numbers.
+        var bucket=series&&same.filter(function(g){
+          return it.episode==null||!g.numbers[it.episode];
+        })[0];
+        if(!bucket){
+          bucket={season:season,voice:voice,label:voice.toLowerCase(),slot:same.length,
+            items:[],numbers:Object.create(null),height:resolution(voice)};
+          groups.push(bucket);
+        }
+        if(it.episode!=null)bucket.numbers[it.episode]=true;
+        bucket.items.push(it);
+        bucket.height=Math.max(bucket.height,resolution(it.quality),streamHeight(it.stream));
+      });
+      seasons.sort(function(a,b){return (a==='0'?Infinity:Number(a))-(b==='0'?Infinity:Number(b));});
+      if(groups.length===1&&!groups[0].height)groups[0].height=resolution(data.quality)||resolution(p.quality);
+      return {hit:hit,j:j,p:p,series:series,groups:groups,seasons:seasons,poster:data.poster||p.poster};
+    }
+    function pageFor(hit,j){
+      var now=Date.now(),old=hit.cache[j];
+      if(old&&now-old.time<300000)return old.promise;
+      var entry={time:now};
+      hit.cache[j]=entry;
+      entry.promise=Promise.resolve().then(function(){
+        return hit.online.loadPage(hit.pages[j].url);
+      }).then(function(data){return groupPage(hit,j,data);}).catch(function(err){
+        if(hit.cache[j]===entry)delete hit.cache[j];
+        throw err;
+      });
+      return entry.promise;
+    }
+    // A voice always belongs to one page. Never share playback between providers.
+    var pages=[],alternates=[],serialId=0,loading=false;
+    function variants(season){
+      var out=[];
+      pages.forEach(function(p){
+        p.groups.forEach(function(g){if(g.season===season)out.push(g);});
+      });
+      return out;
+    }
+    function seasons(){
+      var all=[];
+      pages.forEach(function(p){
+        p.seasons.forEach(function(k){if(all.indexOf(k)<0)all.push(k);});
+      });
+      function rank(k){return k===''?1e6:k==='0'?1e5:Number(k);}
+      return all.sort(function(a,b){return rank(a)-rank(b);});
+    }
+    function seasonLabel(s){return s==='0'?'Спецвипуски':s||'Без номера';}
+    function accept(page){
+      var first=pages.indexOf(page)<0;
+      if(first){
+        page.groups.forEach(function(g){g.page=page;g.key=++serialId;});
+        pages.push(page);
+      }
+      if(!current)current=page.groups.filter(function(g){return g.season===page.seasons[0];})[0];
+    }
+    function chooseSeason(s){
+      var list=variants(s);
+      var same=list.filter(function(g){return g.voice===current.voice;});
+      var provider=same.filter(function(g){return g.page.hit===current.page.hit;});
+      current=provider.filter(function(g){return g.slot===current.slot;})[0]||provider[0]||same[0]||list[0];
+      paintCard();
+      grid('voice');
+    }
+    function voiceButton(g,fromCard){
+      var button=$('<div class="ual-filter ual-voice selector" role="button"><span></span><em></em></div>');
+      button.attr('data-ual-voice',g.key).find('span').text(g.voice);
+      enter(button,function(el){
+        if(fromCard)returnTo=el;
+        current=g;
+        paintCard();
+        grid('episode');
+      });
+      return button;
+    }
+    function redraw(container,fromCard){
+      // Retain existing nodes so late responses cannot displace remote-control focus.
+      var added=$(), list=variants(current.season), all=seasons();
+      var counts=Object.create(null),choices=container.find('.ual-voices');
+      list.forEach(function(g){counts[g.label]=(counts[g.label]||0)+1;});
+      choices.children().each(function(){
+        var key=this.getAttribute('data-ual-voice');
+        if(!list.some(function(g){return String(g.key)===key;}))$(this).remove();
+      });
+      list.forEach(function(g){
+        var opt=choices.children('[data-ual-voice="'+g.key+'"]');
+        if(!opt.length){opt=voiceButton(g,fromCard).appendTo(choices);added=added.add(opt);}
+        var name=g.page.hit.src.name;
+        var suffix=counts[g.label]>1&&name.toLowerCase()!==g.label?' · '+name:'';
+        if(g.slot)suffix+=' · '+(g.slot+1);
+        opt.find('em').text(suffix);
+        opt.attr('aria-pressed',String(current===g)).attr('title',g.voice+' · '+name);
+        badge(opt,g.height);
+      });
+      var series=query.serial||current.page.series;
+      var hasSeason=series&&(all.length>1||current.season!=='');
+      if(fromCard){
+        var head=container.find('.ual-card-head');
+        if(hasSeason&&!head.length){
+          head=$('<div class="ual-card-head"></div>').prependTo(container);
+          var season=$('<div class="ual-filter selector" role="button"></div>').appendTo(head);
+          enter(season,function(el){returnTo=el;grid('season');});
+          added=added.add(season);
+        }
+        if(hasSeason)head.children().text((current.season==='0'?'Спецвипуски':'Сезон '+(current.season||'без номера'))+' ▾');
+        container.find('.ual-pending').text(loading?' · Пошук…':'');
+      }else{
+        var seasonRow=container.find('.ual-seasons');
+        if(hasSeason){
+          seasonRow.parent().show();
+          all.forEach(function(s,i){
+            var opt=seasonRow.children().filter(function(){return this.getAttribute('data-season')===s;});
+            if(!opt.length){
+              opt=$('<div class="ual-filter selector" role="button"></div>').text(seasonLabel(s)).attr('data-season',s);
+              var before=seasonRow.children().eq(i);
+              if(before.length)opt.insertBefore(before);else opt.appendTo(seasonRow);
+              enter(opt,function(){chooseSeason(s);});
+              added=added.add(opt);
+            }
+            opt.attr('aria-pressed',String(s===current.season));
+          });
+        }
+        if(alternates.length&&!container.find('.ual-alt').length){
+          added=added.add(enter($('<div class="ual-filter ual-alt selector">Інші збіги</div>').appendTo(container),results));
+        }
+      }
+      if(!added.length||!document.body.contains(container[0]))return;
+      if(fromCard){
+        if(during||!onCard()||control.enabled().name!=='full_start')return;
+      }else{
+        if(control.enabled().name!=='modal')return;
+        added.on('hover:focus',function(){
+          var scroll=typeof Lampa.Modal.scroll==='function'&&Lampa.Modal.scroll();
+          if(scroll&&scroll.update)scroll.update($(this));
+        });
+      }
+      if(control.collectionAppend)control.collectionAppend(added);
+      else if(control.collectionSet){
+        var scope=fromCard?start:dialog,focused=scope.find('.selector.focus')[0];
+        control.collectionSet(scope);
+        if(focused&&control.collectionFocus)control.collectionFocus(focused,scope);
+      }
+    }
+    function paintCard(){
+      if(!live()||!current)return;
+      if(!strip.find('.ual-voices').length){
+        strip.html('<div class="ual-heading">Озвучка<span class="ual-pending"></span></div><div class="ual-card-voices ual-voices"></div>');
+      }
+      redraw(strip,true);
+      if(returnTo!==btn[0]&&(!strip[0].contains(returnTo)||$(returnTo).hasClass('ual-voice')))returnTo=strip.find('.ual-voice[aria-pressed=true]')[0];
+    }
+    function refresh(){
+      if(!live()||!current)return;
+      paintCard();
+      if(dialog&&dialog.hasClass('ual-episodes'))redraw(dialog.find('.ual-meta'),false);
+    }
+    function results(){
+      var entries=alternates.slice();
+      function back(){if(current)grid('voice');else close();}
+      menu('Інші збіги',entries.map(function(row){
+        var p=row.hit.pages[row.j];
+        return p.title+(p.season&&!/сезон/i.test(p.title)?' · Сезон '+p.season:'')+(p.year?' · '+p.year:'')+' · '+row.hit.src.name;
+      }),function(i){
+        var row=entries[i];
+        load(pageFor(row.hit,row.j),function(page){
+          // A manual correction replaces only this provider's match for this season.
+          pages=pages.filter(function(old){
+            if(old.hit!==row.hit||old.p.season!==page.p.season)return true;
+            alternates.push({hit:old.hit,j:old.j});
+            return false;
+          });
+          alternates.splice(alternates.indexOf(row),1);
+          accept(page);
+          current=page.groups[0];
+          paintCard();
+          grid('voice');
+        },results);
+      },back);
+    }
+    function grid(focus,selected){
+      var m=current,page=m.page,hit=page.hit;
+      function filters(meta){
+        meta.html('<div class="ual-options" style="display:none"><small>Сезон</small><div class="ual-choices ual-seasons"></div></div>'+
+          '<div class="ual-options"><small>Озвучка</small><div class="ual-choices ual-voices"></div></div>');
+        redraw(meta,false);
+        if(focus==='episode')return null;
+        return meta.find((focus==='season'?'.ual-seasons':'.ual-voices')+' [aria-pressed=true]')[0];
+      }
+      episodeGrid(query.title||page.p.title,m.items,selected,play,close,filters,movie,
+        m.season,page.poster,stillCache,page.series,open);
+      function play(n){
+        var it=m.items[n];
+        var task=pageFor(hit,page.j).then(function(fresh){
+          if(fresh!==page){
+            var group=fresh.groups.filter(function(g){return g.season===m.season&&g.voice===m.voice&&g.slot===m.slot;})[0];
+            var updated=group&&(it.episode==null?group.items[n]:group.items.filter(function(e){return e.episode===it.episode;})[0]);
+            if(!updated)throw Error('Ця озвучка більше недоступна');
+            it=updated;
+          }
+          return it.stream||hit.online.stream(it.url,page.p.url);
+        });
+        load(task,function(s){
+          if(s.items&&s.items.length)s=s.items[0].stream;
+          if(!s||!/^https?:\/\//i.test(s.url))throw Error('Немає прямого посилання');
+          var t=timeline(movie,m.season,it,n,page.series);
+          var video={title:clean(it.title||page.p.title),url:s.url,uaLocal:true,card:movie,timeline:t};
+          if(s.quality)video.quality=s.quality;
+          if(s.subtitles)video.subtitles=s.subtitles;
+          var h=streamHeight(s);
+          if(h>m.height){m.height=h;paintCard();}
+          close();
+          observeSize=function(height){
+            if(!live()||height<=m.height)return;
+            m.height=height;
+            if(current===m)badge(strip.find('[data-ual-voice="'+m.key+'"]'),height);
+          };
+          try{Lampa.Player.play(video);}catch(err){
+            observeSize=null;
+            Lampa.Noty.show('UA Local · Не вдалося запустити програвач');
+            return;
+          }
+          Lampa.Player.playlist([video]);
+        },function(){grid('episode',n);});
+      }
+    }
+    function begin(){
+      if(searching)return searching;
+      loading=true;
+      alternates=[];
+      strip.text('UA Local · Пошук озвучок…');
+      var queue=[],busy=0,pending=UAKinoLib.SOURCES.length,ready;
+      searching=new Promise(function(resolve){ready=resolve;});
+      function fetchPage(row){
+        busy++;
+        pageFor(row.hit,row.j).then(function(page){
+          if(!live())return;
+          accept(page);
+          refresh();
+          ready(current);
+        },function(){alternates.push(row);}).then(function(){busy--;pump();});
+      }
+      function pump(){
+        if(!live()){queue=[];ready(null);return;}
+        while(busy<3&&queue.length)fetchPage(queue.shift());
+        if(pending||busy)return;
+        loading=false;
+        if(!current){
+          strip.text(alternates.length?'UA Local · Перевірте інші збіги':'UA Local · Збігів немає');
+          searching=null;
+        }else refresh();
+        ready(current);
+      }
+      UAKinoLib.SOURCES.forEach(function(src){
+        searchOne(src).then(function(hit){
+          pending--;
+          if(hit&&live()){
+            // Load the strongest match per provider and season. Keep ambiguous titles separate.
+            var seen=Object.create(null);
+            hit.pages.map(function(p,j){return {hit:hit,j:j,p:p};}).sort(function(a,b){
+              return (b.p.score||0)-(a.p.score||0);
+            }).forEach(function(row){
+              var p=row.p,slot=query.serial?String(p.season||''):'';
+              var wrongYear=!query.serial&&query.year&&p.year&&Math.abs(+query.year-p.year)>1;
+              if(seen[slot]||p.relaxed||wrongYear||(p.score!=null&&p.score<70&&!slot)){
+                alternates.push(row);
+              }else{
+                seen[slot]=true;
+                queue.push(row);
+              }
+            });
+            queue.sort(function(a,b){
+              var s=current?current.season:'1';
+              function priority(row){return row.p.season&&String(row.p.season)!==s?0:1;}
+              return priority(b)-priority(a)||(b.p.score||0)-(a.p.score||0);
+            });
+          }
+          pump();
+        });
+      });
+      return searching;
+    }
+    enter(btn,function(el){
+      returnTo=el;
+      if(current)return grid('voice');
+      if(alternates.length&&!searching)return results();
+      load(begin(),function(group){
+        if(group)grid('voice');
+        else if(alternates.length)results();
+        else close();
+      },close,'Пошук озвучок');
+    });
+    if(autoVoices)setTimeout(function(){if(live()&&!current&&!alternates.length)begin();},350);
+  }
+  Lampa.Listener.follow('full',function(e){
+    if(e.type==='complite'&&e.data&&e.data.movie)attachCard(e);
+  });
+})();
+})();
