@@ -1,4 +1,4 @@
-/* UA Local 1.8.1 | Lampa NextGen | GitHub Pages */
+/* UA Local 1.8.2 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -3055,7 +3055,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         '.ual-card-head small,.ual-heading{font-size:.74em;letter-spacing:.09em;font-weight:700;text-transform:uppercase;color:#c7d7e6}',
         '.ual-heading{display:flex;align-items:center;margin:.8em 0 .38em}',
         '.ual-heading:before{content:"";width:.26em;height:1em;background:#ecf586;margin-right:.55em;border-radius:.15em}',
-        '.ual-card-voices{display:flex;flex-wrap:wrap}',
+        '.ual-card-voices{display:flex;flex-wrap:wrap;align-content:flex-start;overflow-y:auto;overflow-x:hidden;max-height:34vh;box-sizing:border-box;padding:.32em;scrollbar-width:thin;scrollbar-color:#edf588 transparent}',
+        '.ual-card-voices::-webkit-scrollbar{width:.25em}.ual-card-voices::-webkit-scrollbar-thumb{background:#edf588;border-radius:.25em}',
+        '.ual-card.ual-raised{position:relative;z-index:5;background:rgba(12,25,40,.97);border-radius:.75em;box-shadow:0 0 0 .45em rgba(12,25,40,.97)}',
+        '.ual-card .ual-voice{flex-shrink:0;white-space:normal;word-break:break-word}',
         '.ual-card .ual-filter{background:rgba(35,57,77,.9);border:1px solid #678199;color:#f4f9ff;font-weight:600;border-radius:1.4em;max-width:100%;margin:.22em .45em .22em 0;padding:.55em .95em}',
         '.ual-card .ual-filter[aria-pressed=true]{border-color:#edf588;box-shadow:inset 0 0 0 1px #edf588}',
         '.ual-card .ual-filter.focus,.ual-card .ual-filter:hover{background:#edf588;color:#142134;box-shadow:0 0 0 .12em white}',
@@ -3162,20 +3165,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(control.collectionSet)control.collectionSet(start);
       if(target&&control.collectionFocus)control.collectionFocus(target,start);
     }
-    // Lampa normally chooses the closest element geometrically. Only override
-    // movement inside our own modal and restore its handlers before closing.
-    function bindGrid(box,preferred){
-      var state=control.enabled(),controller=state.controller;
-      if(state.name!=='modal'||!controller||!control.collectionFocus)return;
-      var lastTile=box.resumeTile,active=preferred;
-      var undo=[];
-      box.on('hover:focus.ual','.selector',function(){
-        active=this;
-        if($(this).hasClass('ual-tile'))lastTile=this;
-      });
+    function voiceRows(box){
       // Read actual flex rows on each press: late results and TV scaling can reflow them.
       var column=null,verticalTarget=null;
-      function adjacentVoice(el,dir){
+      function adjacent(el,dir){
         var rect=el.getBoundingClientRect();
         if(verticalTarget!==el)column=(rect.left+rect.right)/2;
         var rows=[],row,index=-1;
@@ -3194,6 +3187,119 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         verticalTarget=next&&next.best;
         return verticalTarget;
       }
+      adjacent.reset=function(){verticalTarget=null;};
+      return adjacent;
+    }
+    // The TV detail page may be a translated, clipped layer, not a scrolling document.
+    // Scroll only the voice list. Raise it if even the first row is below the viewport.
+    var cardTarget=null,cardController=null,releaseCard=null,frame=0,settle=0;
+    var cardRows=voiceRows(strip);
+    function revealCard(){
+      if(!cardTarget||during||!onCard()||!strip[0].contains(cardTarget))return;
+      var list=strip.find('.ual-card-voices')[0];
+      if(!list)return;
+      var height=window.innerHeight,width=window.innerWidth;
+      var gap=Math.max(12,Math.round(height*.045));
+      var box=strip[0],bounds=box.getBoundingClientRect();
+      var left=bounds.left,available=Math.max(1,width-left-gap);
+      box.style.maxWidth=Math.floor(available)+'px';
+      var rect=list.getBoundingClientRect(),target=cardTarget.getBoundingClientRect();
+      var base=rect.top-(box._ualOffset||0);
+      var max=Math.max(Math.min(height*.34,height-gap-base),Math.min(height*.34,Math.max(90,target.height+18)));
+      list.style.maxHeight=Math.floor(max)+'px';
+      var shift=Math.min(0,Math.floor(height-gap-base-list.offsetHeight));
+      box._ualOffset=shift;
+      box.style.transform=shift?'translateY('+shift+'px)':'';
+      strip.toggleClass('ual-raised',shift<0);
+      if(!list.contains(cardTarget))return;
+      rect=list.getBoundingClientRect();
+      target=cardTarget.getBoundingClientRect();
+      if(target.top<rect.top+6||target.bottom>rect.bottom-6){
+        list.scrollTop+=Math.round((target.top+target.bottom-rect.top-rect.bottom)/2);
+      }
+    }
+    function followCard(){
+      if(!cardTarget)return;
+      if(frame)cancelAnimationFrame(frame);
+      clearTimeout(settle);
+      frame=requestAnimationFrame(function(){frame=0;revealCard();});
+      settle=setTimeout(revealCard,350);
+    }
+    function resetCard(){
+      cardTarget=null;
+      cardRows.reset();
+      clearTimeout(settle);
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      strip[0]._ualOffset=0;
+      strip.removeClass('ual-raised').css({transform:'',maxWidth:''});
+      strip.find('.ual-card-voices').css('max-height','').scrollTop(0);
+      window.removeEventListener('resize',followCard);
+      if(releaseCard)releaseCard();
+    }
+    function cardFocus(el){
+      if(during||!onCard())return;
+      cardTarget=el;
+      revealCard();
+      followCard();
+      window.addEventListener('resize',followCard);
+      var state=control.enabled(),pad=state.controller;
+      if(state.name!=='full_start'||!pad||pad===cardController||!control.collectionFocus)return;
+      if(releaseCard)releaseCard();
+      cardController=pad;
+      var undo=[];
+      function wrap(key,fn){
+        var original=pad[key],own=Object.prototype.hasOwnProperty.call(pad,key);
+        function handler(){
+          if(!fn()&&typeof original==='function')return original.apply(this,arguments);
+        }
+        pad[key]=handler;
+        undo.push(function(){
+          if(pad[key]!==handler)return;
+          if(own)pad[key]=original;else delete pad[key];
+        });
+      }
+      releaseCard=function(){
+        undo.forEach(function(f){f();});
+        releaseCard=cardController=null;
+      };
+      wrap('gone',function(){resetCard();return false;});
+      ['up','down','left','right'].forEach(function(dir){
+        wrap(dir,function(){
+          var from=cardTarget;
+          if(!from||during||!onCard()||!strip[0].contains(from))return false;
+          var dest,season=strip.find('.ual-card-head .selector')[0];
+          if(from===season||dir==='left'||dir==='right')cardRows.reset();
+          if(from===season){
+            if(dir==='down')dest=strip.find('.ual-voice[aria-pressed=true]')[0];
+            else if(dir==='up')dest=btn[0];
+            else return false;
+          }else if(dir==='up'||dir==='down'){
+            dest=cardRows(from,dir);
+            if(!dest&&dir==='up')dest=season||btn[0];
+            if(!dest){resetCard();return false;}
+          }else{
+            dest=dir==='left'?from.previousElementSibling:from.nextElementSibling;
+          }
+          if(dest===btn[0])resetCard();
+          if(dest)control.collectionFocus(dest,start);
+          return true;
+        });
+      });
+    }
+    actions.find('.selector').on('hover:focus.ual focus.ual',function(){if(cardTarget)resetCard();});
+    // Lampa normally chooses the closest element geometrically. Only override
+    // movement inside our own modal and restore its handlers before closing.
+    function bindGrid(box,preferred){
+      var state=control.enabled(),controller=state.controller;
+      if(state.name!=='modal'||!controller||!control.collectionFocus)return;
+      var lastTile=box.resumeTile,active=preferred;
+      var undo=[];
+      box.on('hover:focus.ual','.selector',function(){
+        active=this;
+        if($(this).hasClass('ual-tile'))lastTile=this;
+      });
+      var adjacentVoice=voiceRows(box);
       function move(dir){
         var el=box.find('.selector.focus')[0]||active;
         if(!el||!box[0].contains(el))return false;
@@ -3201,7 +3307,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var season=box.find('.ual-seasons [aria-pressed=true]')[0];
         var voice=box.find('.ual-voice[aria-pressed=true]')[0];
         var alt=box.find('.ual-alt')[0],vertical=dir==='up'||dir==='down';
-        if(!vertical||!node.hasClass('ual-voice'))verticalTarget=null;
+        if(!vertical||!node.hasClass('ual-voice'))adjacentVoice.reset();
         if(node.hasClass('ual-tile')){
           if(!vertical)return false;
           if(dir==='up'&&el.offsetTop===tiles[0].offsetTop){
@@ -3261,6 +3367,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function open(title,html,target,back){
       if(!live())return;
       dismiss();
+      if(cardTarget)resetCard();
       dialog=html;
       during=true;
       Lampa.Modal.open({title:clean(title),html:html,size:'large',select:target,
@@ -3472,6 +3579,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         strip.html('<div class="ual-heading">Озвучка<span class="ual-pending"></span></div><div class="ual-card-voices ual-voices"></div>');
       }
       redraw(strip,true);
+      strip.find('.selector').not('.ual-tracked').addClass('ual-tracked').on('hover:focus.ual focus.ual',function(){cardFocus(this);});
+      followCard();
       if(returnTo!==btn[0]&&(!strip[0].contains(returnTo)||$(returnTo).hasClass('ual-voice')))returnTo=strip.find('.ual-voice[aria-pressed=true]')[0];
     }
     function refresh(){
