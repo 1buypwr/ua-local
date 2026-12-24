@@ -1,4 +1,4 @@
-/* UA Local 1.8.0 | Lampa NextGen | GitHub Pages */
+/* UA Local 1.8.1 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -3173,6 +3173,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         active=this;
         if($(this).hasClass('ual-tile'))lastTile=this;
       });
+      // Read actual flex rows on each press: late results and TV scaling can reflow them.
+      var column=null,verticalTarget=null;
+      function adjacentVoice(el,dir){
+        var rect=el.getBoundingClientRect();
+        if(verticalTarget!==el)column=(rect.left+rect.right)/2;
+        var rows=[],row,index=-1;
+        box.find('.ual-voices .ual-voice').each(function(){
+          var r=this.getBoundingClientRect();
+          if(!r.width||!r.height)return;
+          if(!row||r.top>=row.bottom-1){
+            row={bottom:r.bottom,best:null,distance:Infinity};
+            rows.push(row);
+          }
+          if(this===el)index=rows.length-1;
+          var distance=Math.abs((r.left+r.right)/2-column);
+          if(distance<row.distance){row.distance=distance;row.best=this;}
+        });
+        var next=index<0?null:rows[index+(dir==='up'?-1:1)];
+        verticalTarget=next&&next.best;
+        return verticalTarget;
+      }
       function move(dir){
         var el=box.find('.selector.focus')[0]||active;
         if(!el||!box[0].contains(el))return false;
@@ -3180,6 +3201,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var season=box.find('.ual-seasons [aria-pressed=true]')[0];
         var voice=box.find('.ual-voice[aria-pressed=true]')[0];
         var alt=box.find('.ual-alt')[0],vertical=dir==='up'||dir==='down';
+        if(!vertical||!node.hasClass('ual-voice'))verticalTarget=null;
         if(node.hasClass('ual-tile')){
           if(!vertical)return false;
           if(dir==='up'&&el.offsetTop===tiles[0].offsetTop){
@@ -3188,7 +3210,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           }else return false;
         }else if(vertical){
           if(node.is('[data-season]'))target=dir==='down'?voice:null;
-          else if(node.hasClass('ual-voice'))target=dir==='up'?season:lastTile;
+          else if(node.hasClass('ual-voice'))target=adjacentVoice(el,dir)||(dir==='up'?season:lastTile);
           else if(el===alt)target=dir==='up'?voice:lastTile;
           else return false;
         }else{
