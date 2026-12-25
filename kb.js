@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.3 • Lampa NextGen
+// Кінобаза Direct 2.3.1 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -75,7 +75,9 @@
     var q = c.original_title || c.original_name || c.title || c.name;
     if (!q || !+id) return 0;
     if(before) await before();
-    var rows = (await search(q)).data;
+    var result = await search(q);
+    var rows = Array.isArray(result) ? result : result.data;
+    if(!Array.isArray(rows)) throw Error('API');
     var year = parseInt(c.release_date || c.first_air_date || c.year,10);
     var candidates = rows.filter(function(r){
       return (r.number_of_episodes > 0) === tv(c) && (!year || Math.abs(r.year-year)<=1);
