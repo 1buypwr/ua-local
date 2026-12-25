@@ -1,4 +1,4 @@
-// Кінобаза Direct Sync 2.3.1 • обмін через акаунт Кінобази
+// Кінобаза Direct Sync 3.0 • обмін через акаунт Кінобази
 (function(L){
   'use strict';
   function init(){
@@ -52,14 +52,16 @@
     async function run(manual){
       var owner=kb.owner();
       if(!owner) return manual && kb.notify('Спочатку увійдіть у Кінобазу');
-      if(busy) return manual && kb.notify('Синхронізація триває');
+      if(busy || draining) return manual && kb.notify('Синхронізація триває');
       var state=read(owner);
       if(!manual && (!state.auto || state.both)) return;
       busy=true;
       var sent=0, skipped=0, failed=false, stage='читання Lampa';
       try {
         var full=F.full(), cards=(full.card || []).slice();
+        var pos=0;
         for(var c of cards){
+          pos++;if(manual) step(owner,'Експорт • '+pos+'/'+cards.length);
           if(owner!==kb.owner()) return;
           var flags=F.check(c) || {};
           var lists=[];
@@ -94,12 +96,253 @@
         failed=true;
         report(stage,e);return false;
       } finally {
-        busy=false;
+        busy=false;step(owner,'');
         if(owner===kb.owner() && !failed && (manual || sent))
           kb.notify('Надіслано '+sent+' • без збігу '+skipped);
       }
     }
     var T=L.Timeline;
+    // Independent account library. Reading it never changes Lampa favorites.
+    var sections={resume:'Продовжити перегляд',watchlist:'Хочу подивитися',watching:'Дивлюся',
+      history:'Історія Кінобази',seenlist:'Переглянуто',favorite:'Улюблені',shows:'Мої серіали',
+      next:'Наступні серії',ratings:'Мої оцінки'};
+    var progressText='', cacheOwner='', cached=null, badges={}, panelOwner='';
+    function step(owner,text){
+      progressText=text;
+      if(typeof document==='undefined') return;
+      var bar=document.getElementById('kbd3-progress');
+      if(!text){if(bar) bar.remove();return;}
+      if(!bar){
+        bar=document.createElement('div');bar.id='kbd3-progress';
+        bar.style.cssText='position:fixed;bottom:4%;right:3%;background:#12212eef;color:white;border-left:4px solid #41d8b2;padding:.7em 1em;border-radius:.4em;z-index:1000;pointer-events:none';
+        document.body.appendChild(bar);
+      }
+      bar.textContent='Кінобаза • '+text;
+    }
+    function snapshot(owner){
+      if(cacheOwner!==owner){
+        cacheOwner=owner;cached=owner?S.get(owner+'_panel3',null):null;
+        indexBadges();
+      }
+      return cached;
+    }
+    function indexBadges(){
+      badges={};
+      if(!cached) return;
+      Object.values(cached.items).forEach(function(x){
+        var label=x.next || (x.seenlist?'✓ Переглянуто':x.watching?'Дивлюся':x.watchlist?'У планах':'');
+        if(x.favorite) label='♥ '+label;
+        if(x.rating) label+=' ★ '+x.rating;
+        if(label){
+          badges['kb'+x.c.kinobaza_id]=label;
+          if(x.c.source==='tmdb' || x.c.themoviedb_id) badges[(kb.tv(x.c)?'tv':'movie')+(x.c.themoviedb_id || x.c.id)]=label;
+        }
+      });
+    }
+    function draw(){
+      if(typeof document==='undefined' || !document.querySelectorAll) return;
+      snapshot(kb.owner());
+      document.querySelectorAll('.card').forEach(function(el){
+        var c=el.card_data, badge=el.querySelector('.kbd3-badge');
+        var label=c && (badges['kb'+c.kinobaza_id] || ((!c.source || c.source==='tmdb' || c.source==='cub') && badges[(kb.tv(c)?'tv':'movie')+c.id]));
+        if(!label){if(badge) badge.remove();return;}
+        if(!badge){
+          var view=el.querySelector('.card__view');
+          if(!view) return;
+          badge=document.createElement('span');badge.className='kbd3-badge';
+          badge.style.cssText='position:absolute;bottom:.5em;left:.4em;max-width:93%;font-size:.75em;background:#092621ee;color:#acffe4;padding:.28em .5em;border-radius:.35em;z-index:2;pointer-events:none';
+          view.appendChild(badge);
+        }
+        if(badge.textContent!==label) badge.textContent=label;
+      });
+    }
+    function record(items,d,c){
+      var key='k'+d.id;
+      return items[key] || (items[key]={c:Object.assign({},c,{overview:''}),shows:kb.tv(c)});
+    }
+    function savePanel(owner,items){
+      guard(owner);
+      cached={at:Date.now(),items:items};cacheOwner=owner;
+      indexBadges();
+      try{S.set(owner+'_panel3',cached);}catch(e){kb.notify('Бібліотека доступна до перезапуску • недостатньо пам’яті');}
+      draw();
+    }
+    function sectionRows(key){
+      var owner=kb.owner(), data=snapshot(owner);
+      if(!owner || owner!==panelOwner || !data || !Object.prototype.hasOwnProperty.call(sections,key)) return [];
+      var items=Object.values(data.items).filter(function(x){return x[key];});
+      if(key==='resume' && T && T.view){
+        var used=new Set(items.map(x=>String(x.c.kinobaza_id || x.c.id)));
+        var local=Object.entries(launches(owner)).sort((a,b)=>b[1].at-a[1].at);
+        for(var pair of local){
+          var play=pair[1], c=play.c, k=String(c.kinobaza_id || c.id);
+          if(used.has(k) || !c.original_title && !c.original_name) continue;
+          var road=T.view(pair[0].slice(1));
+          if(road && road.percent>0 && road.percent<90){items.push({c:c});used.add(k);}
+        }
+      }
+      if(key==='ratings') items.sort(function(a,b){return b.rating-a.rating;});
+      return items.map(function(x){return Object.assign({},x.c);});
+    }
+    function panelList(p,done){
+      var all=sectionRows(p.url), n=Math.max(1,Number(p.page)||1);
+      done({source:'kb_personal',url:p.url,page:n,total_pages:Math.ceil(all.length/30),
+        total_results:all.length,results:all.slice((n-1)*30,n*30)});
+    }
+    function panelMain(p,done,fail){
+      var parts=Object.keys(sections).map(function(key){
+        return function(next){panelList({url:key},function(line){line.title=sections[key];line.type='kbd_'+key;next(line);});};
+      });
+      function more(ok,empty){L.Api.partNext(parts,4,ok,empty);}
+      more(done,fail);return more;
+    }
+    async function openPanel(force){
+      var owner=kb.owner();
+      if(!owner) return kb.notify('Увійдіть у налаштуваннях Кінобаза Direct');
+      if(!L.Api || !L.Api.sources.kb_personal) return kb.notify('Оновіть обидва плагіни');
+      var previous=snapshot(owner);
+      if(force || !previous || Date.now()-previous.at>900000){
+        if(busy || draining) return kb.notify('Триває обмін • '+progressText);
+        if(!await exchange(owner,true,true,true)){
+          if(!previous || force || owner!==kb.owner()) return;
+          kb.notify('Показано збережену бібліотеку');
+        }
+      }
+      if(owner!==kb.owner()) return;
+      panelOwner=owner;
+      if(!Object.keys(cached.items).length && !sectionRows('resume').length) return kb.notify('Списки Кінобази порожні');
+      L.Activity.push({source:'kb_personal',component:'main',url:'',page:1,title:'Моя Кінобаза'});
+    }
+    function installMenu(){
+      if(typeof document==='undefined' || typeof $==='undefined') return;
+      var list=$('.menu .menu__list').first();
+      if(!list.length || $('#kbd3-menu').length) return;
+      $('<li id="kbd3-menu" class="menu__item selector"><div class="menu__ico"><svg viewBox="0 0 32 32"><path fill="currentColor" d="M6 3h20v26l-10-7-10 7z"/></svg></div><div class="menu__text">Моя Кінобаза</div></li>')
+        .on('hover:enter',function(){openPanel(false);}).appendTo(list);
+    }
+    if(L.Api && L.Api.sources && L.Api.sources.kinobaza){
+      L.Api.sources.kb_personal={main:panelMain,list:panelList,clear:function(){},full:L.Api.sources.kinobaza.full,
+        seasons:L.Api.sources.kinobaza.seasons,person:L.Api.sources.kinobaza.person};
+      installMenu();
+      if(L.Listener) L.Listener.follow('activity',function(){installMenu();setTimeout(draw,300);});
+      setInterval(function(){installMenu();draw();},3000);
+    }
+    kb.button('panel','Моя Кінобаза','Відкрити бібліотеку поточного акаунта',function(){return openPanel(false);});
+    kb.button('refresh','Оновити бібліотеку','Завантажити списки та серії без змін у закладках Lampa',function(){return openPanel(true);});
+    // Persist only identifiers and titles. Never keep playback URLs or login data.
+    var draining=false;
+    function compact(c){
+      var result={};
+      ['id','source','slug','kinobaza_id','themoviedb_id','original_title','original_name','title','name','year','poster_path','backdrop_path','release_date','first_air_date','media_type'].forEach(function(k){
+        if(/_path$/.test(k) && !/^\/[a-z0-9_.-]+$/i.test(c[k])) return;
+        if(typeof c[k]==='string' || typeof c[k]==='number') result[k]=c[k];
+      });
+      return result;
+    }
+    function launches(owner){return S.get(owner+'_launch3',{});}
+    function player(data){
+      var owner=kb.owner();
+      if(!owner || !data) return;
+      var active=L.Activity && L.Activity.active && L.Activity.active();
+      var c=data.card || data.movie || (active && (active.card || active.movie));
+      if(!c || !c.id || (c.source && !['kinobaza','tmdb','cub'].includes(c.source))) return;
+      var map=launches(owner);
+      [data].concat(data.playlist || []).slice(0,120).forEach(function(v){
+        if(!v || !v.timeline || !v.timeline.hash) return;
+        var item=compact(v.card || c), t=v.timeline;
+        var match=/s(\d+)\s*e(\d+)|(\d+)x(\d+)/i.exec(v.title || '');
+        var season=+(v.season || t.season || (match && (match[1] || match[3])));
+        var episode=+(v.episode || t.episode || (match && (match[2] || match[4])));
+        if(kb.tv(item) && !(season>0 && episode>0)) return;
+        map['h'+t.hash]={c:item,s:season||0,n:episode||0,at:Date.now()};
+      });
+      Object.keys(map).sort((a,b)=>map[b].at-map[a].at).slice(150).forEach(k=>delete map[k]);
+      S.set(owner+'_launch3',map);
+    }
+    function queue(owner){return S.get(owner+'_jobs3',[]);}
+    function enqueue(owner,c,list,s,n,live){
+      var key=[kb.tv(c)?'tv':'film',c.source,c.id,list,s,n].join(':');
+      var jobs=queue(owner);
+      if(jobs.some(j=>j.key===key)) return;
+      jobs.push({key:key,live:!!live,c:compact(c),list:list,s:s,n:n,attempt:0,after:0});
+      S.set(owner+'_jobs3',jobs);
+      setTimeout(drain,1200);
+    }
+    function timeline(event){
+      var owner=kb.owner(), d=event && event.data;
+      if(!owner || !d || !d.road || !read(owner).live || d.road.updated===1) return;
+      var item=launches(owner)['h'+d.hash];
+      if(!item || Date.now()-item.at>7*86400000 || !(+d.road.percent>=90)) return;
+      if(item.done) return;
+      enqueue(owner,item.c,kb.tv(item.c)?'episode':'seenlist',item.s,item.n,true);
+      var map=launches(owner);map['h'+d.hash].done=true;S.set(owner+'_launch3',map);
+    }
+    function favorite(e){
+      if(busy || !e || !e.card) return;
+      var owner=kb.owner();
+      if(!owner) return;
+      var state=read(owner), tag=e.where || e.type;
+      var list={book:'watchlist',wath:'watchlist',like:'favorite',viewed:'seenlist'}[tag];
+      if(!list || !(state.both || state.auto) || (list==='seenlist' && kb.tv(e.card))) return;
+      enqueue(owner,e.card,list,0,0);
+    }
+    async function sendJob(owner,j){
+      var ep=j.list==='episode';
+      var info=await kb.resolve(j.c,ep,()=>before(owner));
+      guard(owner);
+      if(!info) throw Error('invalid');
+      var key='kb_'+info+'_'+j.list;
+      if(ep){
+        if(!info.slug) throw Error('invalid');
+        await before(owner);
+        var rows=rowsOf(await kb.library(owner,'episodes',info.slug,j.s));
+        var row=rows && rows.find(r=>r && +r.episode===j.n && +r.season===j.s);
+        if(!row || !+row.id) throw Error('invalid');
+        key='episode_'+row.id;
+        if(!(row.my_watched===true || +row.my_watched===1) && !read(owner).done[key]){
+          await before(owner);await kb.library(owner,'watch',row.id);
+        }
+      }else if(!read(owner).done[key]){
+        await before(owner);await kb.mark(info,j.list,owner);
+      }
+      remember(owner,key);
+    }
+    async function drain(){
+      var owner=kb.owner();
+      if(!owner || busy || draining || cooldown>Date.now()) return;
+      var jobs=queue(owner), state=read(owner);
+      var j=jobs.find(x=>x.after<=Date.now() && (x.live?state.live:(state.auto || state.both)));
+      if(!j) return;
+      draining=true;
+      try{
+        await sendJob(owner,j);
+        var currentPanel=snapshot(owner);
+        if(currentPanel) currentPanel.at=0;
+        guard(owner);
+        S.set(owner+'_jobs3',queue(owner).filter(x=>x.key!==j.key));
+      }catch(e){
+        if(kb.owner()!==owner) return;
+        var current=queue(owner), job=current.find(x=>x.key===j.key);
+        if(job){
+          job.attempt++;
+          job.after=Date.now()+Math.min(3600000,60000*Math.pow(2,job.attempt-1));
+          if(['invalid','HTTP 401','HTTP 403'].includes(e.message)) job.after=Number.MAX_SAFE_INTEGER;
+          S.set(owner+'_jobs3',current);
+          if(job.attempt===1) report('черга',e);
+        }
+      }finally{draining=false;setTimeout(drain,1500);}
+    }
+    if(T && T.listener) T.listener.follow('update',timeline);
+    if(L.Player && L.Player.listener) ['start','external'].forEach(k=>L.Player.listener.follow(k,player));
+    if(F.listener) ['add','added'].forEach(k=>F.listener.follow(k,favorite));
+    setInterval(drain,30000);
+    kb.button('live','Автопозначка після 90%','Фільми та окремі серії. За замовчуванням вимкнено.',function(){toggle('live','Автопозначка');});
+    kb.button('retry','Повторити надсилання','Черга автоматичних позначок і закладок. Відповідний режим має бути увімкнено.',function(){
+      var o=kb.owner();if(!o) return kb.notify('Увійдіть у Кінобазу');
+      var q=queue(o);q.forEach(j=>{j.after=0;j.attempt=0;});S.set(o+'_jobs3',q);
+      kb.notify('У черзі '+q.length);return drain();
+    });
+
     function complete(c){
       if (!T || !T.watched || kb.tv(c) || !c.original_title) return false;
       return Number(T.watched(c))>=90;
@@ -138,17 +381,18 @@
       }
       return null;
     }
-    async function exchange(owner,manual,importOnly){
-      if(!owner || busy) return;
+    async function exchange(owner,manual,importOnly,libraryOnly){
+      if(!owner || busy || draining) return;
       busy=true;
-      var incomplete=[], stage="читання Lampa", count=0, sent=0, skipped=0, known=new Map(), series=new Map();
+      var items={}, incomplete=[], stage="читання Lampa", count=0, sent=0, skipped=0, known=new Map(), series=new Map();
       function add(c,tag){
+        if(libraryOnly) return;
         guard(owner);
         if(!F.check(c)[tag]){F.add(tag,c);count++;}
       }
       try{
         if(!kb.library || !T || !T.update || !T.view || !L.Utils.hash) throw Error('version');
-        var local=(F.full().card || []).slice();
+        var local=libraryOnly?[]:(F.full().card || []).slice();
         var existing=new Map(local.map(function(c){return [String(c.id),c];}));
         for(var cfg of [[11,'book','watchlist'],[10,'like','favorite'],[27,'viewed','seenlist'],[51,'follow','follow']]){
           var page=1, seen=new Set();
@@ -156,6 +400,7 @@
             guard(owner);
             stage=({11:'закладки',10:'обране',27:'переглянуті',51:'підписки'})[cfg[0]]+' • стор. '+page;
             await before(owner);
+            if(manual) step(owner,stage);
             var result=await kb.library(owner,'list',cfg[0],page);
             var rows=rowsOf(result);
             if(!rows){incomplete.push(stage);break;}
@@ -166,6 +411,13 @@
               seen.add(row.id);
               var flag={10:'myFavorite',11:'myWatchlist',27:'mySeenlist',51:'myFollow'}[cfg[0]];
               if(row[flag]===false || row[flag]===0){skipped++;continue;}
+              if(libraryOnly && !Number(row.number_of_episodes) && L.Api.sources.kinobaza.titleCard){
+                var brief=record(items,row,L.Api.sources.kinobaza.titleCard(row));
+                brief[cfg[2]]=true;
+                if(cfg[0]===27) brief.history=true;
+                if(+row.myRating>0) brief.rating=brief.ratings=+row.myRating;
+                continue;
+              }
               if(!known.has(row.id)){
                 await pause();guard(owner);
                 stage='картка №'+Number(row.id);
@@ -173,11 +425,21 @@
                 await before(owner);
                 try{var detail=await kb.details(row);}
                 catch(err){if(err.message==='HTTP 404'){skipped++;continue;}throw err;}
-                if(+detail.id!==+row.id || !(+detail.themoviedb_id>0)){skipped++;continue;}
+                if(+detail.id!==+row.id || (!libraryOnly && !(+detail.themoviedb_id>0))){skipped++;continue;}
                 known.set(row.id,detail);
               }
               stage="запис у Lampa";
               var d=known.get(row.id), c=card(d), old=existing.get(String(c.id));
+              if(libraryOnly && L.Api.sources.kinobaza.titleCard) c=Object.assign(L.Api.sources.kinobaza.titleCard(d),{themoviedb_id:+d.themoviedb_id});
+              var rec=record(items,d,c);
+              rec[cfg[2]]=true;
+              if(cfg[0]===27) rec.history=true;
+              if(row.myStatus==='watching') rec.watching=true;
+              if(+row.myRating>0) rec.rating=rec.ratings=+row.myRating;
+              if(libraryOnly){
+                if(kb.tv(c)) series.set(d.id,{c:c,d:d});
+                continue;
+              }
               if(old && (kb.tv(old)!==kb.tv(c) || (old.source && !['tmdb','cub'].includes(old.source)))){skipped++;continue;}
               if(old) c=Object.assign({},c,old,{kinobaza_id:d.id,slug:d.slug});
               existing.set(String(c.id),c);
@@ -204,9 +466,11 @@
           var showCard=pair.c, meta=pair.d;
           var name=showCard.original_name || showCard.original_title;
           if(!name || !+meta.number_of_seasons){skipped++;continue;}
+          var showRec=items['k'+meta.id], watched=0, nextEpisode=null;
           for(var season=1;season<=+meta.number_of_seasons;season++){
             await pause();guard(owner);
             stage='серіал №'+Number(meta.id)+' • сезон '+season;
+            if(manual) step(owner,'Серіали • '+(Array.from(series.keys()).indexOf(meta.id)+1)+'/'+series.size+' • сезон '+season+'/'+meta.number_of_seasons);
             if(!meta.slug){skipped++;break;}
             await before(owner);
             try{var episodes=await kb.library(owner,'episodes',meta.slug,season);}
@@ -220,7 +484,11 @@
               var link=T.link ? T.link(showCard,season,n) : null;
               var road=T.view(hash,link), key='episode_'+ep.id;
               guard(owner);
-              if(ep.my_watched===true || +ep.my_watched===1){
+              var seenHere=ep.my_watched===true || +ep.my_watched===1;
+              if(seenHere || (!importOnly && road.percent>=90)) watched++;
+              else if(!nextEpisode && ep.release_date && (+ep.release_date*1000 || Date.parse(ep.release_date))<=Date.now()) nextEpisode='S'+season+' E'+n;
+              if(libraryOnly) continue;
+              if(seenHere){
                 if(!road.percent && !road.time && !road.updated){
                   T.update(Object.assign({hash:hash,percent:100,received:true,updated:1},link || {}));
                   count++;
@@ -235,19 +503,27 @@
               }
             }
           }
+          if(watched){
+            showRec=showRec || record(items,meta,card(meta));
+            showRec.history=true;
+            if(nextEpisode){showRec.next=nextEpisode;showRec.watching=showRec.resume=true;}
+          }
         }
         guard(owner);
+        if(!incomplete.length || (libraryOnly && Object.keys(items).length && !snapshot(owner))) savePanel(owner,items);
+        if(libraryOnly && !incomplete.length) return true;
         if(incomplete.length) kb.notify('Частково • додано '+count+' • невідомий формат: '+incomplete[0]+(incomplete.length>1?' та ще '+(incomplete.length-1):''));
         else if(importOnly) kb.notify('Імпорт завершено • додано в Lampa '+count+' • пропущено '+skipped);
         else if(manual || count || sent) kb.notify('Додано в Lampa '+count+' • надіслано серій '+sent+' • пропущено '+skipped);
+        if(libraryOnly) return !!snapshot(owner);
       }catch(e){
         report(stage,e);
-      }finally{busy=false;}
+      }finally{busy=false;step(owner,'');}
     }
     async function both(manual){
       var owner=kb.owner();
       if(!owner) return manual && kb.notify('Увійдіть у Кінобазу');
-      if(busy) return manual && kb.notify('Синхронізація триває');
+      if(busy || draining) return manual && kb.notify('Синхронізація триває');
       if(!manual && !read(owner).both) return;
       if(await run(true)===false) return;
       if(owner===kb.owner() && (manual || read(owner).both)) await exchange(owner,manual);
@@ -255,7 +531,7 @@
     kb.button('import','Кінобаза → Lampa','Імпортувати закладки, обране, переглянуті фільми та серії без експорту й видалень.',function(){
       var owner=kb.owner();
       if(!owner) return kb.notify('Спочатку увійдіть у Кінобазу');
-      if(busy) return kb.notify('Синхронізація триває');
+      if(busy || draining) return kb.notify('Синхронізація триває');
       clearTimeout(timer);
       kb.notify('Імпорт із Кінобази розпочато');
       return exchange(owner,true,true);
@@ -270,9 +546,9 @@
     kb.button('history','Враховувати історію фільмів','Навіть незавершені фільми буде позначено переглянутими. Типово вимкнено.',function(){toggle('history','Історія');});
     kb.button('status','Стан синхронізації','Показати налаштування поточного профілю',function(){
       var owner=kb.owner(), s=owner && read(owner);
-      kb.notify(s?'Автообмін '+(s.both?'✓':'–')+' • підписки '+(s.follow?'✓':'–')+' • автоекспорт '+(s.auto?'✓':'–')+' • історія '+(s.history?'✓':'–'):'Вхід не виконано');
+      kb.notify(s?'90% '+(s.live?'✓':'–')+' • черга '+queue(owner).length+' • Автообмін '+(s.both?'✓':'–')+' • підписки '+(s.follow?'✓':'–')+' • автоекспорт '+(s.auto?'✓':'–')+' • історія '+(s.history?'✓':'–'):'Вхід не виконано');
     });
-    if(F.listener) ['add','added'].forEach(function(name){F.listener.follow(name,schedule);});
+
     schedule();
     setInterval(function(){var o=kb.owner();if(o && !read(o).both) run(false);},900000);
   }
