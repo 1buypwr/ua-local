@@ -127,7 +127,7 @@
   A.addComponent({component:'kb_direct',name:'Кінобаза Direct',before:'interface',
     icon:'<svg viewBox="0 0 32 32"><path fill="currentColor" d="M3 4h26v24H3zM12 9v14l11-7z" fill-rule="evenodd"/></svg>'});
   button('top','Каталог','Відкрити картку через TMDB',function(){browse('',1);});
-  A.addParam({component:'kb_direct',param:{name:'kbd_query',type:'input',default:''},
+  A.addParam({component:'kb_direct',param:{name:'kbd_query',type:'input',values:'',placeholder:'Введіть назву',default:''},
     field:{name:'Пошук за назвою'},onChange:function(v){if(v) browse(v,1);}});
   button('login','Увійти','Прямий вхід до Кінобази. Токен зберігається на пристрої.',login);
   button('logout','Вийти','Видалити локальний токен профілю',function(){S.set(profile(),{});notify('Вихід виконано');});
