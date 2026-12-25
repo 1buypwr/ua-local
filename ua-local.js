@@ -3491,16 +3491,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(control.collectionSet)control.collectionSet(start);
       if(target&&control.collectionFocus)control.collectionFocus(target,start);
     }
-    function voiceRows(box){
+    function buttonRows(box,selector,linearSingle){
       // Read actual flex rows on each press: late results and TV scaling can reflow them.
       var column=null,verticalTarget=null;
       function adjacent(el,dir){
         var rect=el.getBoundingClientRect();
         if(verticalTarget!==el)column=(rect.left+rect.right)/2;
         var rows=[],row,index=-1;
-        box.find('.ual-voices .ual-voice').each(function(){
+        var buttons=box.find(selector).filter(function(){
+          var r=this.getBoundingClientRect();return r.width&&r.height;
+        });
+        buttons.each(function(){
           var r=this.getBoundingClientRect();
-          if(!r.width||!r.height)return;
           if(!row||r.top>=row.bottom-1){
             row={bottom:r.bottom,best:null,distance:Infinity};
             rows.push(row);
@@ -3509,7 +3511,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           var distance=Math.abs((r.left+r.right)/2-column);
           if(distance<row.distance){row.distance=distance;row.best=this;}
         });
-        var next=index<0?null:rows[index+(dir==='up'?-1:1)];
+        var step=dir==='up'?-1:1;
+        if(linearSingle&&rows.length===1&&index>=0){
+          verticalTarget=null;
+          return buttons[buttons.index(el)+step];
+        }
+        var next=index<0?null:rows[index+step];
         verticalTarget=next&&next.best;
         return verticalTarget;
       }
@@ -3519,7 +3526,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     // The TV detail page may be a translated, clipped layer, not a scrolling document.
     // Scroll only the voice list. Raise it if even the first row is below the viewport.
     var cardTarget=null,cardController=null,releaseCard=null,frame=0,settle=0;
-    var cardRows=voiceRows(strip);
+    var cardRows=buttonRows(strip,'.ual-voices .ual-voice');
     function revealCard(){
       if(!cardTarget||during||!onCard()||!strip[0].contains(cardTarget))return;
       var list=strip.find('.ual-card-voices')[0];
@@ -3625,7 +3632,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         active=this;
         if($(this).hasClass('ual-tile'))lastTile=this;
       });
-      var adjacentVoice=voiceRows(box);
+      var adjacentVoice=buttonRows(box,'.ual-voices .ual-voice');
+      var adjacentSource=buttonRows(box,'.ual-sources .ual-source',true);
       function move(dir){
         var el=box.find('.selector.focus')[0]||active;
         if(!el||!box[0].contains(el))return false;
@@ -3634,6 +3642,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var voice=box.find('.ual-voice[aria-pressed=true]')[0];
         var source=box.find('.ual-source[aria-pressed=true]')[0],vertical=dir==='up'||dir==='down';
         if(!vertical||!node.hasClass('ual-voice'))adjacentVoice.reset();
+        if(!vertical||!node.hasClass('ual-source'))adjacentSource.reset();
         if(node.hasClass('ual-tile')){
           if(!vertical)return false;
           if(dir==='up'&&el.offsetTop===tiles[0].offsetTop){
@@ -3643,7 +3652,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }else if(vertical){
           if(node.is('[data-season]'))target=dir==='down'?voice:null;
           else if(node.hasClass('ual-voice'))target=adjacentVoice(el,dir)||(dir==='up'?season:source||lastTile);
-          else if(node.is('.ual-source,.ual-alt'))target=dir==='up'?voice:lastTile;
+          else if(node.hasClass('ual-source'))target=adjacentSource(el,dir)||(dir==='up'?voice:lastTile);
+          else if(node.hasClass('ual-alt'))target=dir==='up'?source||voice:lastTile;
           else return false;
         }else{
           // Traverse wrapped voice buttons as one ordered list.
