@@ -1,4 +1,4 @@
-// Кінобаза Direct Sync 2.0 • обмін через акаунт Кінобази
+// Кінобаза Direct Sync 2.1 • обмін через акаунт Кінобази
 (function(L){
   'use strict';
   function init(){
@@ -18,6 +18,7 @@
       else if(state.auto) schedule();
     }
     function schedule(){
+      if(busy) return;
       clearTimeout(timer);
       timer=setTimeout(function(){run(false);},2000);
     }
@@ -93,7 +94,7 @@
       guard(owner);
       var s=read(owner);s.done[key]=true;save(owner,s);
     }
-    async function exchange(owner,manual){
+    async function exchange(owner,manual,importOnly){
       if(!owner || busy) return;
       busy=true;
       var count=0, sent=0, skipped=0, known=new Map(), series=new Map();
@@ -165,7 +166,7 @@
                 }
                 add(showCard,'history');
                 remember(owner,key);
-              } else if(road.percent>=90 && !read(owner).done[key]){
+              } else if(!importOnly && road.percent>=90 && !read(owner).done[key]){
                 await kb.library(owner,'watch',ep.id);
                 remember(owner,key);sent++;
                 await pause();
@@ -174,7 +175,8 @@
           }
         }
         guard(owner);
-        if(manual || count || sent) kb.notify('Додано в Lampa '+count+' • надіслано серій '+sent+' • пропущено '+skipped);
+        if(importOnly) kb.notify('Імпорт завершено • додано в Lampa '+count+' • пропущено '+skipped);
+        else if(manual || count || sent) kb.notify('Додано в Lampa '+count+' • надіслано серій '+sent+' • пропущено '+skipped);
       }catch(e){
         kb.notify(e.message==='version'?'Оновіть обидва плагіни та Lampa':'Обмін перервано • '+(/^HTTP \d+$/.test(e.message)?e.message:'перевірте акаунт та API'));
       }finally{busy=false;}
@@ -187,6 +189,14 @@
       await run(true);
       if(owner===kb.owner() && (manual || read(owner).both)) await exchange(owner,manual);
     }
+    kb.button('import','Кінобаза → Lampa','Імпортувати закладки, обране, переглянуті фільми та серії без експорту й видалень.',function(){
+      var owner=kb.owner();
+      if(!owner) return kb.notify('Спочатку увійдіть у Кінобазу');
+      if(busy) return kb.notify('Синхронізація триває');
+      clearTimeout(timer);
+      kb.notify('Імпорт із Кінобази розпочато');
+      return exchange(owner,true,true);
+    });
     kb.button('both','Синхронізувати','Обмін списками й серіями. Серіали з історії додаватимуться до відстежуваних, якщо ввімкнути відповідну опцію.',function(){return both(true);});
     kb.button('pair','Автообмін','Кожні 15 хвилин. Без видалень і перенесення секунд.',function(){toggle('both','Автообмін');});
     kb.button('follow','Відстежувати серіали з історії','Додавати серіали до підписок Кінобази для виявлення на інших пристроях.',function(){toggle('follow','Підписки');});
