@@ -1,4 +1,4 @@
-/* UA Local 1.9.0 | Lampa NextGen | GitHub Pages */
+/* UA Local 1.9.1 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -2585,8 +2585,143 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   Object.keys(additions).forEach(function(id){
     UAKinoLib.SOURCES.push({id:id,name:additions[id][0],host:'https://'+additions[id][1],extra:true});
   });
+  // A missing metadata service must never prevent ordinary playback.
+  function optional(task,ms,fallback){
+    return new Promise(function(done){
+      var timer=setTimeout(function(){done(fallback);},ms);
+      Promise.resolve().then(task).then(function(v){clearTimeout(timer);done(v);},
+        function(){clearTimeout(timer);done(fallback);});
+    });
+  }
+  function metaJson(url){
+    return request(url,{}).then(function(data){return typeof data==='string'?JSON.parse(data):data;});
+  }
+  function tmdbMeta(movie,path){
+    return optional(function(){
+      return new Promise(function(ok,fail){
+        var api=Lampa.Api&&Lampa.Api.sources&&Lampa.Api.sources.tmdb;
+        if(api&&api.get)return api.get(path,{},ok,fail,{life:1440});
+        var net=new Lampa.Reguest();
+        net.timeout(3000);
+        net.silent(Lampa.TMDB.api(path+'?api_key='+encodeURIComponent(Lampa.TMDB.key())),ok,fail);
+      });
+    },3200,null);
+  }
+  function animeMap(movie,serial){
+    var links,dates={},parts=[],seasons=(movie.seasons||[]).filter(function(s){return s.season_number>0;})
+      .sort(function(a,b){return a.season_number-b.season_number;});
+    var anime=movie.original_language==='ja'||(movie.genres||movie.genre_ids||[]).some(function(g){return (g.id||g)===16;});
+    var tmdb=/^\d+$/.test(movie.id)&&(!movie.source||/^(tmdb|cub)$/i.test(movie.source));
+    function lookup(){
+      if(links)return links;
+      var imdb=movie.imdb_id||(movie.external_ids||{}).imdb_id;
+      if(!anime&&!movie.mal_id&&!((movie.origin_country||[]).indexOf('JP')>=0&&imdb))return Promise.resolve([]);
+      links=optional(function(){
+        if(Number(movie.mal_id)>0)return [{myanimelist:Number(movie.mal_id)}];
+        var ids=imdb||!tmdb?Promise.resolve({imdb_id:imdb}):tmdbMeta(movie,(serial?'tv/':'movie/')+movie.id+'/external_ids');
+        return ids.then(function(data){
+          if(!data||!/^tt\d+$/.test(data.imdb_id))return [];
+          return metaJson('https://arm.haglund.dev/api/v2/imdb?id='+data.imdb_id).then(function(rows){
+            var seen={};
+            return rows.filter(function(r){
+              if(!Number(r.myanimelist)||seen[r.myanimelist]||r.imdb!==data.imdb_id)return false;
+              if(serial?r.media==='MOVIE':r.media!=='MOVIE')return false;
+              seen[r.myanimelist]=true;return true;
+            });
+          });
+        });
+      },5100,[]);
+      return links;
+    }
+    function place(a,ref){
+      var date=Date.parse(a.startDate),s=ref&&ref['themoviedb-season'];
+      if(s==null&&/^(ova|special)$/i.test(a.format))s=0;
+      if(s==null){
+        seasons.forEach(function(v){
+          if(Date.parse(v.air_date)<=date+2*86400000)s=v.season_number;
+        });
+      }
+      if(s==null){
+        var match=String(a.slug||'').match(/(?:^|-)(?:(\d+)-sezon|sezon-(\d+))(?:-|$)/);
+        if(match)s=Number(match[1]||match[2]);
+        else if(movie.number_of_seasons===1||!seasons.length)s=1;
+      }
+      return s==null?null:Number(s);
+    }
+    function prepare(rows,records){
+      var bySeason={};
+      parts=rows.map(function(p){
+        var a=records[p.url],s=p.season,part={mal:Number((a.externalLinks||{}).malId),season:s,
+          start:Date.parse(a.startDate),count:Number(((a.details||{}).episodesInformation||{}).episodes)||0,offset:0};
+        a.uaPart=part;
+        (bySeason[s]||(bySeason[s]=[])).push(part);
+        return part;
+      });
+      Object.keys(bySeason).forEach(function(k){
+        var offset=0;
+        bySeason[k].sort(function(a,b){return a.start-b.start;}).forEach(function(p){p.offset=offset;offset+=p.count;});
+      });
+    }
+    function layout(a){
+      var p=a.uaPart||{season:place(a),offset:0,start:Date.parse(a.startDate)};
+      var s=p.season,info=seasons.filter(function(v){return v.season_number===s;})[0];
+      var needsDate=tmdb&&s!=null&&isFinite(p.start)&&(!s||p.offset||!info||Math.abs(Date.parse(info.air_date)-p.start)>2*86400000);
+      if(needsDate&&!dates[s])dates[s]=tmdbMeta(movie,'tv/'+movie.id+'/season/'+s);
+      return Promise.resolve(dates[s]).then(function(data){
+        var eps=(data&&data.episodes)||[],gap=15,index=-1;
+        eps.forEach(function(e,i){
+          var delta=Math.abs(Date.parse(e.air_date)-p.start)/86400000;
+          if(delta<gap){index=i;gap=delta;}
+        });
+        if(index>=0)p.offset=index;
+        return function(num){
+          var pos=num-1+p.offset,season=s,number=pos+1;
+          if(eps[pos])number=eps[pos].episode_number;
+          else if(info&&s>0){
+            for(var i=seasons.indexOf(info);i<seasons.length-1;i++){
+              var size=Number(seasons[i].episode_count);
+              if(!size||pos<size)break;
+              pos-=size;season=seasons[i+1].season_number;number=pos+1;
+            }
+          }
+          return {season:season,number:number};
+        };
+      });
+    }
+    function identify(it,season){
+      if(it.mal&&it.malEpisode)return Promise.resolve([it.mal,it.malEpisode]);
+      if(!serial||!season||!it.episode||(!anime&&!parts.length))return Promise.resolve(null);
+      return lookup().then(function(rows){
+        var matching=rows.filter(function(r){return r['themoviedb-season']===Number(season);});
+        var candidates=parts.filter(function(p){return p.season===Number(season)&&p.mal&&it.episode>p.offset&&(!p.count||it.episode<=p.offset+p.count);});
+        if(candidates.length===1&&season!=='0'&&(!matching.length||matching.some(function(r){return r.myanimelist===candidates[0].mal;})))
+          return [candidates[0].mal,it.episode-candidates[0].offset];
+        if(matching.length===1&&season!=='0')return [matching[0].myanimelist,it.episode];
+        var main=rows.filter(function(r){return r.media==='TV'&&r['themoviedb-season']==null;});
+        if(main.length===1&&Number(season)===1)return [main[0].myanimelist,it.episode];
+      });
+    }
+    function skips(it,season){
+      return optional(function(){
+        return identify(it,season).then(function(pair){
+          if(!pair||!pair.every(function(v){return /^[1-9]\d*$/.test(v);}))return [];
+          return metaJson('https://api.aniskip.com/v2/skip-times/'+pair.join('/')+'?types=op&types=ed&episodeLength=0').then(function(data){
+            var out=[],seen={};
+            (data.results||[]).forEach(function(r){
+              var t=r.interval||{},start=t.startTime,end=t.endTime;
+              if(!/^(op|ed)$/.test(r.skipType)||seen[r.skipType]||typeof start!=='number'||typeof end!=='number'||
+                 !(start>=0&&end>start&&end-start<=300)||r.episodeLength&&end>r.episodeLength+1)return;
+              seen[r.skipType]=true;out.push({start:start,end:end});
+            });
+            return out.sort(function(a,b){return a.start-b.start;});
+          });
+        });
+      },1800,[]);
+    }
+    return {lookup:lookup,place:place,prepare:prepare,layout:layout,skips:skips};
+  }
   function extraClient(src,fetchText,base){
-    var id=src.id,host=src.host,records=Object.create(null),serial;
+    var id=src.id,host=src.host,records=Object.create(null),serial,mapping;
     function json(url){return fetchText(url,{}).then(function(s){return typeof s==='string'?JSON.parse(s):s;});}
     function norm(s){return String(s||'').toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();}
     function row(title,original,url,year,data){
@@ -2666,15 +2801,57 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return p.score>0;
         }).sort(function(a,b){return b.score-a.score;});
       }
-      return search(q.title||q.original).then(rank).then(function(rows){
-        return rows.length||!q.original||keys[1]===keys[0]?rows:search(q.original).then(rank);
+      function byName(){
+        return search(q.title||q.original).then(rank).then(function(rows){
+          return rows.length||!q.original||keys[1]===keys[0]?rows:search(q.original).then(rank);
+        });
+      }
+      if(id!=='mikai'||!q.mapping)return byName();
+      mapping=q.mapping;
+      return mapping.lookup().then(function(refs){
+        var found=[],next=0;
+        function worker(){
+          if(next>=refs.length)return;
+          var ref=refs[next++];
+          return search(String(ref.myanimelist)).then(function(rows){
+            rows.forEach(function(p){
+              var a=records[p.url];
+              if(Number((a.externalLinks||{}).malId)!==Number(ref.myanimelist))return;
+              p.score=120;p.mal=ref.myanimelist;
+              if(serial)p.season=mapping.place(a,ref);
+              found.push(p);
+            });
+          }).catch(function(){}).then(worker);
+        }
+        return optional(function(){return Promise.all([worker(),worker(),worker()]);},5500,null).then(function(){
+          if(!found.length)return byName();
+          var rows=found.slice().sort(function(a,b){return Date.parse(records[a.url].startDate)-Date.parse(records[b.url].startDate);});
+          mapping.prepare(rows,records);
+          var groups=Object.create(null);
+          return rows.filter(function(p){
+            if(!serial||p.season==null)return true;
+            var key=String(p.season);
+            if(groups[key]){groups[key].push(p.url);return false;}
+            groups[key]=records[p.url].uaParts=[p.url];
+            return true;
+          });
+        });
       });
     }
-    function loadPage(url){
+    function loadPage(url,partOnly){
       var d=records[url];
+      if(!partOnly&&d&&d.uaParts&&d.uaParts.length>1){
+        return Promise.all(d.uaParts.map(function(u){return loadPage(u,true);})).then(function(pages){
+          var items=[];
+          pages.forEach(function(p){items=items.concat(p.items);});
+          return {items:items.sort(function(a,b){return a.episode-b.episode;}),web:url};
+        });
+      }
       function web(){return {items:[],web:url};}
       if(id==='franko'||id==='anihub'||id==='aniworld')return Promise.resolve(web());
-      if(id==='mikai')return json(host+'/public/v1/anime/'+Number(d.id)+'/player').then(function(v){
+      if(id==='mikai')return Promise.all([json(host+'/public/v1/anime/'+Number(d.id)+'/player'),
+        serial&&mapping?mapping.layout(d):null]).then(function(pair){
+        var v=pair[0],layout=pair[1];
         var items=[];
         ((v.result||{}).releases||[]).forEach(function(r){
           var voice=(r.teams||[]).map(function(t){return t.name;}).join(' + ')||src.name;
@@ -2682,7 +2859,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           (r.episodes||[]).forEach(function(ep){
             var link=(ep.sources||[]).map(function(s){return String(s.embedUrl||'').replace(/^\/\//,'https://');})
               .filter(function(u){return /^https:\/\/(ashdi\.vip|tortuga\.(tw|wtf|vip))\//i.test(u);})[0];
-            if(link)items.push({group:voice,episode:serial?Number(ep.number):null,season:serial?1:null,title:serial?'Серія '+ep.number:d.details.names.name,url:link});
+            if(!link)return;
+            var num=Number(ep.number),pos=layout?layout(num):{season:1,number:num};
+            if(serial&&!(num>0))return;
+            items.push({group:voice,episode:serial?pos.number:null,season:serial?pos.season:null,
+              referrer:url,mal:Number((d.externalLinks||{}).malId),malEpisode:serial?num:null,
+              title:serial?'Серія '+pos.number:d.details.names.name,url:link});
           });
         });
         return {items:items,web:url};
@@ -3132,7 +3314,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     bar.children().css('width',value+'%');
     return bar;
   }
-  var playing=null,observeSize=null;
+  var playlistSession=null,playing=null,observeSize=null;
   function stopMeter(){
     if(!playing)return;
     playing.bar.remove();
@@ -3142,6 +3324,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     Lampa.Player.listener.follow('start',function(event){
       stopMeter();
       var video=event&&(event.data||event);
+      if(playlistSession&&video&&video.playlist===playlistSession.external){
+        Lampa.Player.playlist(playlistSession.list);
+      }
       if(!video||!video.uaLocal||!video.timeline||!Lampa.Player.render){observeSize=null;return;}
       var container=$(Lampa.Player.render());
       if(container.length)playing={bar:meter(container,video.timeline).addClass('ual-live'),last:-1,
@@ -3167,7 +3352,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       playing.bar.attr('aria-valuenow',Math.round(value)).children().css('width',value+'%');
     });
     Lampa.Player.listener.follow('destroy',stopMeter);
-    Lampa.Player.listener.follow('close',stopMeter);
+    Lampa.Player.listener.follow('close',function(){playlistSession=null;stopMeter();});
   }
   function enter(el,action){
     var last=0;
@@ -3292,6 +3477,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var query={title:movie.title||movie.name,original:movie.original_title||movie.original_name||'',
       year:String(movie.release_date||movie.first_air_date||'').slice(0,4),
       yearEnd:String(movie.last_air_date||'').slice(0,4),serial:!!(movie.name||movie.first_air_date),titles:[]};
+    query.mapping=animeMap(movie,query.serial);
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
     var control=Lampa.Controller;
     function live(){return document.body.contains(strip[0]);}
@@ -3807,55 +3993,89 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       episodeGrid(query.title||page.p.title,m.items,selected,play,close,filters,movie,
         m.season,page.poster,stillCache,page.series,open);
       function play(n){
-        var it=m.items[n];
-        var options=[m].concat(siblings(m).filter(function(g){
-          return g!==m&&g.page.series===page.series&&(!page.series||(it.episode!=null&&m.season!==''));
-        }));
-        var attemptId=run+1;
-        function resolveStream(index){
-          var candidate=options[index],origin=candidate.page;
-          return pageFor(origin.hit,origin.j).then(function(fresh){
-            if(run!==attemptId||!live())throw Error('Скасовано');
-            var group=fresh.groups&&fresh.groups.filter(function(g){
-              return g.season===candidate.season&&g.voice===candidate.voice&&g.slot===candidate.slot;
-            })[0];
-            var entry=group&&(it.episode==null?group.items[n]:group.items.filter(function(e){return e.episode===it.episode;})[0]);
-            if(!entry)throw Error('Ця озвучка більше недоступна');
-            return Promise.resolve(entry.stream||origin.hit.online.stream(entry.url,origin.p.url)).then(function(stream){
-              if(stream&&stream.items&&stream.items.length)stream=stream.items[0].stream;
-              if(!stream||!/^https?:\/\//i.test(stream.url))throw Error('Немає прямого посилання');
-              return {stream:stream,entry:entry,choice:candidate};
+        var attemptId=run+1,session={},selected=m;
+        function resolveEpisode(group,index,initial){
+          var item=group.items[index],series=group.page.series;
+          var options=[group].concat(siblings(group).filter(function(g){
+            return g!==group&&g.page.series===series&&(!series||(item.episode!=null&&group.season!==''));
+          }));
+          function valid(){return initial?run===attemptId&&live():playlistSession===session;}
+          function resolveStream(i){
+            var candidate=options[i],origin=candidate.page;
+            return pageFor(origin.hit,origin.j).then(function(fresh){
+              if(!valid())throw Error('Скасовано');
+              var bucket=fresh.groups&&fresh.groups.filter(function(g){
+                return g.season===candidate.season&&g.voice===candidate.voice&&g.slot===candidate.slot;
+              })[0];
+              var entry=bucket&&(item.episode==null?bucket.items[index]:bucket.items.filter(function(e){return e.episode===item.episode;})[0]);
+              if(!entry)throw Error('Ця серія недоступна');
+              return Promise.resolve(entry.stream||origin.hit.online.stream(entry.url,entry.referrer||origin.p.url)).then(function(stream){
+                if(stream&&stream.items&&stream.items.length)stream=stream.items[0].stream;
+                if(!stream||!/^https?:\/\//i.test(stream.url))throw Error('Немає прямого посилання');
+                return {stream:stream,entry:entry,choice:candidate};
+              });
+            }).catch(function(err){
+              if(valid()&&options[i+1])return resolveStream(i+1);
+              throw err;
             });
-          }).catch(function(err){
-            if(run===attemptId&&live()&&options[index+1])return resolveStream(index+1);
-            throw err;
+          }
+          return resolveStream(0).then(function(result){
+            return query.mapping.skips(result.entry,group.season).then(function(skips){result.skips=skips;return result;});
           });
         }
-        load(resolveStream(0),function(result){
+        function applyStream(video,result){
           var s=result.stream;
-          it=result.entry;
-          if(result.choice!==m){
-            current=m=result.choice;page=m.page;paintCard();
-            Lampa.Noty.show('UA Local · '+page.hit.src.name);
-          }
-          var t=timeline(movie,m.season,it,n,page.series);
-          var video={title:clean(it.title||page.p.title),url:s.url,uaLocal:true,card:movie,timeline:t};
+          video.url=s.url;
           if(s.quality)video.quality=s.quality;
           if(s.subtitles)video.subtitles=s.subtitles;
+          if(result.skips.length)video.segments={skip:result.skips};
+          if(result.choice!==selected)Lampa.Noty.show('UA Local · '+result.choice.page.hit.src.name);
           var h=streamHeight(s);
-          if(h>m.height){m.height=h;paintCard();}
+          if(h>result.choice.height){result.choice.height=h;if(live())paintCard();}
+        }
+        load(resolveEpisode(selected,n,true),function(result){
+          var entries=selected.items,season=selected.season;
+          var list=entries.map(function(item,index){
+            var num=item.episode!=null?item.episode:index+1,ep=(stillCache[season]||{})[num];
+            var video={title:clean(page.series?'Серія '+num+(ep&&ep.name?' · '+ep.name:''):item.title||page.p.title),
+              uaLocal:true,card:movie,timeline:timeline(movie,season,item,index,page.series)};
+            if(page.series){
+              video.season=Number(season||1);video.episode=Number(num);
+              video.thumbnail=artwork(ep&&ep.still_path||movie.backdrop_path,'w300');
+            }
+            if(index===n)applyStream(video,result);
+            else video.url=function(call){
+              if(playlistSession!==session)return;
+              resolveEpisode(selected,index,false).then(function(next){
+                if(playlistSession!==session)return;
+                applyStream(video,next);
+                call();
+              }).catch(function(){
+                if(playlistSession!==session)return;
+                Lampa.Noty.show('UA Local · Серія недоступна');
+                if(Lampa.Player.close)Lampa.Player.close();
+              });
+            };
+            return video;
+          });
+          var first=Object.assign({},list[n]);
+          // External players accept only resolved strings. Keep the lazy list for Lampa.
+          first.playlist=list.map(function(v,i){
+            if(i===n)return Object.assign({},v);
+            var s=entries[i].stream;
+            if(s&&/^https?:\/\//i.test(s.url))return Object.assign({},v,{url:s.url,quality:s.quality,subtitles:s.subtitles});
+          }).filter(Boolean);
           close();
+          session.external=first.playlist;session.list=list;
+          playlistSession=session;
           observeSize=function(height){
-            if(!live()||height<=m.height)return;
-            m.height=height;
-            if(current===m)paintCard();
+            if(!live()||height<=result.choice.height)return;
+            result.choice.height=height;paintCard();
           };
-          try{Lampa.Player.play(video);}catch(err){
-            observeSize=null;
+          try{Lampa.Player.play(first);Lampa.Player.playlist(list);}catch(err){
+            observeSize=null;playlistSession=null;
             Lampa.Noty.show('UA Local · Не вдалося запустити програвач');
-            return;
           }
-          Lampa.Player.playlist([video]);
         },function(){grid('episode',n);});
       }
     }
@@ -3896,7 +4116,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             hit.pages.map(function(p,j){return {hit:hit,j:j,p:p};}).sort(function(a,b){
               return (b.p.score||0)-(a.p.score||0);
             }).forEach(function(row){
-              var p=row.p,slot=query.serial?String(p.season||''):'';
+              var p=row.p,slot=p.mal?'mal'+p.mal:query.serial?String(p.season||''):'';
               var wrongYear=!query.serial&&query.year&&p.year&&Math.abs(+query.year-p.year)>1;
               if(seen[slot]||p.relaxed||wrongYear||(p.score!=null&&p.score<70&&!slot)){
                 alternates.push(row);
