@@ -187,8 +187,8 @@
       await run(true);
       if(owner===kb.owner() && (manual || read(owner).both)) await exchange(owner,manual);
     }
-    kb.button('both','Синхронізувати А + Г','Обмін списками й серіями. Серіали з історії додаватимуться до відстежуваних, якщо ввімкнути відповідну опцію.',function(){return both(true);});
-    kb.button('pair','Автообмін А + Г','Кожні 15 хвилин. Без видалень і перенесення секунд.',function(){toggle('both','Автообмін А + Г');});
+    kb.button('both','Синхронізувати','Обмін списками й серіями. Серіали з історії додаватимуться до відстежуваних, якщо ввімкнути відповідну опцію.',function(){return both(true);});
+    kb.button('pair','Автообмін','Кожні 15 хвилин. Без видалень і перенесення секунд.',function(){toggle('both','Автообмін');});
     kb.button('follow','Відстежувати серіали з історії','Додавати серіали до підписок Кінобази для виявлення на інших пристроях.',function(){toggle('follow','Підписки');});
     setTimeout(function(){both(false);},7000);
     setInterval(function(){both(false);},900000);
@@ -197,7 +197,7 @@
     kb.button('history','Враховувати історію фільмів','Навіть незавершені фільми буде позначено переглянутими. Типово вимкнено.',function(){toggle('history','Історія');});
     kb.button('status','Стан синхронізації','Показати налаштування поточного профілю',function(){
       var owner=kb.owner(), s=owner && read(owner);
-      kb.notify(s?'А + Г '+(s.both?'✓':'–')+' • підписки '+(s.follow?'✓':'–')+' • автоекспорт '+(s.auto?'✓':'–')+' • історія '+(s.history?'✓':'–'):'Вхід не виконано');
+      kb.notify(s?'Автообмін '+(s.both?'✓':'–')+' • підписки '+(s.follow?'✓':'–')+' • автоекспорт '+(s.auto?'✓':'–')+' • історія '+(s.history?'✓':'–'):'Вхід не виконано');
     });
     if(F.listener) ['add','added'].forEach(function(name){F.listener.follow(name,schedule);});
     schedule();
