@@ -1,4 +1,4 @@
-// Кінобаза Direct 1.0 • Lampa NextGen
+// Кінобаза Direct 2.0 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -32,8 +32,14 @@
   }
   function details(row) { return request('/titles/' + encodeURIComponent(row.slug)); }
   function tv(c) { return !!(c.first_air_date || c.name || c.original_name || c.media_type === 'tv' || c.number_of_seasons); }
-  async function resolve(c) {
-    if (+c.kinobaza_id > 0) return +c.kinobaza_id;
+  async function resolve(c, detailed) {
+    if (+c.kinobaza_id > 0) {
+      if (!detailed) return +c.kinobaza_id;
+      if (c.slug) {
+        var item = await details(c);
+        if (+item.id === +c.kinobaza_id) return item;
+      }
+    }
     var id = c.themoviedb_id || ((!c.source || c.source === 'tmdb') && c.id);
     var q = c.original_title || c.original_name || c.title || c.name;
     if (!q || !+id) return 0;
@@ -44,14 +50,25 @@
     });
     for (var row of candidates.slice(0,4)) {
       var d = await details(row);
-      if (+d.themoviedb_id === +id && +d.id === +row.id) return +d.id;
+      if (+d.themoviedb_id === +id && +d.id === +row.id) return detailed ? d : +d.id;
     }
     return 0;
+  }
+  function library(owner,action,value,page) {
+    var s=session();
+    if (!s.token || owner!==profile()+'_'+s.id) throw Error('session');
+    if(action==='list' && [10,11,27,51].includes(value) && Number.isInteger(page))
+      return request('/titles?list_type='+value+'&user_id='+encodeURIComponent(s.id)+'&page='+page,null,s.token);
+    if(action==='episodes' && /^[a-z0-9_-]+$/i.test(value) && Number.isInteger(page))
+      return request('/titles/'+value+'/episodes?season='+page,null,s.token);
+    if(action==='watch' && /^[1-9][0-9]*$/.test(value))
+      return request('/episodes/'+value+'/watch',{},s.token);
+    throw Error('invalid');
   }
   function mark(id,list,owner) {
     var s = session();
     if (!s.token || owner !== profile()+'_'+s.id || !/^[1-9][0-9]*$/.test(id) ||
-        !/^(watchlist|seenlist|favorite)$/.test(list)) return Promise.reject(Error('session'));
+        !/^(watchlist|seenlist|favorite|follow)$/.test(list)) return Promise.reject(Error('session'));
     return request('/titles/'+id+'/'+list,{},s.token);
   }
   function button(key,title,description,run) {
@@ -114,7 +131,7 @@
     field:{name:'Пошук за назвою'},onChange:function(v){if(v) browse(v,1);}});
   button('login','Увійти','Прямий вхід до Кінобази. Токен зберігається на пристрої.',login);
   button('logout','Вийти','Видалити локальний токен профілю',function(){S.set(profile(),{});notify('Вихід виконано');});
-  window.KBDirect = {button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
+  window.KBDirect = {library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
     owner:function(){var s=session();return s.token ? profile()+'_'+s.id : ''; }};
   window.dispatchEvent(new Event('kbd-ready'));
 })(Lampa);
