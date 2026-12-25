@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.0 • Lampa NextGen
+// Кінобаза Direct 2.1 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -9,9 +9,40 @@
   }
   function session() { return S.get(profile(), {}) || {}; }
   function notify(msg) { L.Noty.show(String(msg)); }
+  function decode(value) {
+    if(typeof value==='string') value=value ? JSON.parse(value) : {};
+    if(value && value.error==='invalid_credentials') throw Error('credentials');
+    if(!value || value.error || value.success===false) throw Error('API');
+    return value;
+  }
+  function androidRequest(path,body,headers){
+    return new Promise(function(resolve,reject){
+      var timer=setTimeout(function(){reject(Error('timeout'));},20000);
+      function finish(data,failed){
+        clearTimeout(timer);
+        try {
+          if(failed){
+            var status=Number(data && (data.status || data.code));
+            if(data && data.error==='invalid_credentials') throw Error('credentials');
+            throw Error(status ? 'HTTP '+status : 'android');
+          }
+          resolve(decode(data));
+        } catch(e){reject(e);}
+      }
+      try {
+        L.Android.httpReq({url:'https://kinobaza.com.ua/api/v1'+path,
+          post_data:body || false,type:body?'POST':'GET',headers:headers,dataType:'json',timeout:18000},
+          {complite:function(data){finish(data,false);},error:function(data){finish(data,true);}});
+      }catch(e){clearTimeout(timer);reject(Error('android'));}
+    });
+  }
   function request(path, body, token) {
     var headers = {Accept:'application/json'};
     if (token) headers.Authorization = 'Bearer ' + token;
+    if((token || path==='/login') && window.AndroidJS && L.Android && L.Android.httpReq){
+      if(!window.AndroidJS.httpReq) return Promise.reject(Error('android'));
+      return androidRequest(path,body,headers);
+    }
     var controller = window.AbortController && new AbortController();
     var timer = controller && setTimeout(function(){ controller.abort(); }, 18000);
     return fetch('https://kinobaza.com.ua/api/v1' + path, {
@@ -21,11 +52,7 @@
     }).then(function(r){
       if (!r.ok) throw Error('HTTP ' + r.status);
       return r.text();
-    }).then(function(raw){
-      var data = raw ? JSON.parse(raw) : {};
-      if (!data || data.error || data.success === false) throw Error('API');
-      return data;
-    }).finally(function(){ clearTimeout(timer); });
+    }).then(decode).finally(function(){ clearTimeout(timer); });
   }
   function search(q,page) {
     return request('/titles?page=' + (page || 1) + (q ? '&q=' + encodeURIComponent(q) : ''));
@@ -76,30 +103,78 @@
       field:{name:title,description:description},onChange:run});
   }
   function error(e) { notify('Кінобаза • '+(/^HTTP \d+$/.test(e.message) ? e.message : 'Перевірте мережу та доступ до API')); }
+  var loginOpen=false;
   function login() {
-    var key = profile(), modal = document.createElement('dialog');
-    modal.style.cssText='background:#20232b;color:white;border:0;border-radius:1em;padding:2em;font:inherit';
-    modal.innerHTML='<form><strong>Вхід на kinobaza.com.ua</strong><p><input type="email" required placeholder="Email"></p><p><input type="password" required placeholder="Пароль"></p><button>Увійти</button> <button type="button">Скасувати</button></form>';
-    document.body.appendChild(modal);
-    var form = modal.firstChild;
-    Array.from(form.elements).forEach(function(el){el.style.cssText='font:inherit;padding:.5em;color:#111;background:white;border-radius:.3em';});
-    function close(){ form.reset(); modal.remove(); }
-    modal.oncancel = close;
-    form.elements[3].onclick = close;
-    modal.onkeydown = function(e){ e.stopPropagation(); };
-    form.onsubmit = function(e){
-      e.preventDefault();
-      var pending = request('/login',{email:form.elements[0].value.trim(),password:form.elements[1].value});
-      close();
-      pending.then(function(user){
-        if (!user.token || !user.id || key !== profile()) throw Error('login');
+    if(loginOpen) return;
+    var key=profile(), prev=L.Controller.enabled().name, closed=false, busy=false;
+    var email='', password='', box=$('<div></div>');
+    var rows=['Електронна пошта','Пароль','Увійти','Скасувати'].map(function(label,i){
+      var row=$('<div class="settings-param selector"></div>').attr('data-kbd',i);
+      $('<div class="settings-param__name"></div>').text(label).appendTo(row);
+      if(i<2) $('<div class="settings-param__value"></div>').text('Ввести').appendTo(row);
+      box.append(row);
+      return row;
+    });
+    function close(){
+      if(closed) return;
+      closed=true;
+      loginOpen=false;
+      email=password='';
+      L.Modal.close();
+      if(L.Controller.enabled().name!==prev) L.Controller.toggle(prev);
+    }
+    function edit(i){
+      var secret=i===1;
+      L.Input.edit({title:secret?'Пароль':'Електронна пошта',value:secret?'':email,
+        password:secret,keyboard:'lampa',nosave:true,nomic:true},function(value){
+        if(closed) return;
+        if(secret) password=value || '';
+        else email=(value || '').trim();
+        rows[i].find('.settings-param__value').text(secret?(password?'••••••••':'Ввести'):(email || 'Ввести'));
+      });
+      if(secret) $('.settings-input #orsay-keyboard').attr('type','password');
+    }
+    async function submit(){
+      if(!email || !password) return notify('Введіть електронну пошту та пароль');
+      if(key!==profile()) return close();
+      busy=true;
+      var label=rows[2].find('.settings-param__name');
+      label.text('Вхід…');
+      try {
+        var user=await request('/login',{email:email,password:password});
+        if(closed) return;
+        if(key!==profile()) return close();
+        if(user.data && user.data.token) user=user.data;
+        if(user.token && !user.id){
+          var info=await request('/me',null,user.token);
+          if(closed || key!==profile()) return close();
+          user.id=(info.data || info).id;
+        }
+        if(!user.token || !user.id) return notify('Кінобаза • Вхід не підтверджено');
         S.set(key,{id:user.id,token:user.token});
+        close();
         notify('Кінобаза • Вхід виконано');
-      }).catch(error);
-    };
-    if (modal.showModal) modal.showModal();
-    else modal.style.cssText+=';display:block;position:fixed;top:20%;left:20%;z-index:2147483647';
-    form.elements[0].focus();
+      } catch(e){
+        if(closed) return;
+        var messages={credentials:'Перевірте пошту й пароль', 'HTTP 401':'Вхід відхилено. Перевірте пошту й пароль',
+          'HTTP 429':'Забагато спроб. Спробуйте пізніше',android:'Помилка запиту Android. Перевірте версію Lampa',
+          timeout:'Кінобаза не відповіла за 20 секунд',API:'Кінобаза відхилила запит'};
+        if(messages[e.message]) notify(messages[e.message]);
+        else error(e);
+      } finally {
+        busy=false;
+        if(!closed) label.text('Увійти');
+      }
+    }
+    loginOpen=true;
+    L.Modal.open({title:'Вхід на kinobaza.com.ua',size:'medium',html:box,onBack:close,
+      onSelect:function(item){
+        var i=Number(item.closest('[data-kbd]').attr('data-kbd'));
+        if(i===3) return close();
+        if(closed || busy) return;
+        if(i===0 || i===1) edit(i);
+        if(i===2) return submit();
+      }});
   }
   async function browse(q,page) {
     try {
