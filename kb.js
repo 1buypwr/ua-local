@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.1 • Lampa NextGen
+// Кінобаза Direct 2.2 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -176,34 +176,136 @@
         if(i===2) return submit();
       }});
   }
-  async function browse(q,page) {
-    try {
-      var result = await search(q,page);
-      var items = result.data.map(function(r){
-        return {title:String(r.name_uk || r.name_en || r.slug).replace(/[<>]/g,'')+' ('+r.year+')',row:r};
+  function installSource(){
+    if(!L.Api || !L.Api.sources || !L.Params) return;
+    var source='kinobaza', tmdb=L.Api.sources.tmdb;
+    var genres=['Бойовик','Пригоди','Фентезі','Жахи','Трилер','Комедія','Драма','Біографія','Історичний','Кримінальний','Мелодрама','Мультфільм'];
+    function titleCard(d){
+      var series=+d.number_of_episodes>0 || +d.type_tmdb===2;
+      var title=d.name_uk || d.name_en || d.name_original || d.slug;
+      var original=d.name_original || d.name_en || title;
+      var date=d.released_en || d.released_ua || String(d.year || '');
+      var c={id:'kb_'+d.id,kinobaza_id:+d.id,slug:d.slug,source:source,method:series?'tv':'movie',
+        title:title,original_title:original,year:d.year,release_year:String(d.year || ''),
+        poster_path:d.poster_tmdb || '',backdrop_path:d.backdrop_tmdb || '',
+        vote_average:(d.rating || d.imdb_rating || 0)/10,overview:d.plot_uk || d.plot_en || '',
+        genres:(d.genres || []).map(function(g){return {id:g.id,name:g.title};})};
+      if(!c.poster_path && d.poster_kinobaza) c.poster=c.img='https://i.kinobaza.com.ua/w300/'+d.poster_kinobaza;
+      if(series) Object.assign(c,{name:title,original_name:original,first_air_date:date,
+        number_of_seasons:d.number_of_seasons,number_of_episodes:d.number_of_episodes});
+      else c.release_date=date;
+      return c;
+    }
+    function rows(type,genre){
+      var suffix=(type?'&type='+type:'')+(genre?'&genres[]='+genre:'');
+      var items=[[31,'Популярне за тиждень'],[5,'Новинки'],[1,'Зараз дивляться'],[2,'Незабаром']];
+      if(type!==2) items.push([20,'Найкращі фільми']);
+      if(type!==1) items.push([4,'Найкращі серіали']);
+      return items.map(function(pair){
+        return {title:pair[1],source:source,url:'titles?list_type='+pair[0]+suffix,type:'kb_'+pair[0]};
       });
-      if (!items.length) return notify('Нічого не знайдено');
-      if (result.next_page_url || page * items.length < result.total && items.length === (result.per_page || 30))
-        items.push({title:'Далі →'});
-      var prev = L.Controller.enabled().name;
-      L.Select.show({title:'Кінобаза • '+page,items:items,onBack:function(){L.Controller.toggle(prev);},
-        onSelect:async function(i){
-          L.Controller.toggle(prev);
-          if (!i.row) return browse(q,page+1);
-          try {
-            var d = await details(i.row);
-            if (!+d.themoviedb_id) return notify('Немає відповідника TMDB');
-            L.Activity.push({component:'full',source:'tmdb',id:+d.themoviedb_id,
-              method:i.row.number_of_episodes>0?'tv':'movie',url:'',card:{id:+d.themoviedb_id,kinobaza_id:d.id,source:'tmdb'}});
-          } catch(e){error(e);}
-        }});
-    } catch(e){error(e);}
+    }
+    function list(p,done,fail){
+      var page=Math.max(1,parseInt(p.page,10)||1);
+      var url=String(p.url || '');
+      if(!/^titles\?/.test(url)){
+        var genre=parseInt(p.genres,10);
+        url='titles?list_type=31'+(genre?'&genres[]='+genre:'');
+      }
+      var query=url.slice(7).split('&').filter(function(x){return /^(list_type|type|genres\[\])=\d+$/.test(x);});
+      var task=p.query ? search(decode(p.query),page) : request('/titles?'+query.join('&')+'&page='+page);
+      task.then(function(json){
+        if(!Array.isArray(json.data)) return fail ? fail({empty:true}) : done({results:[]});
+        done({results:json.data.map(titleCard),source:source,url:url,page:page,total_results:json.total,
+          total_pages:Math.ceil((json.total || json.data.length)/(json.per_page || 30)) || 1});
+      },fail || function(){done({results:[]});});
+    }
+    function feed(p,done,fail){
+      var genre=parseInt(p.genres,10);
+      var parts=rows(p.url==='tv'?2:p.url==='movie'?1:0,genre===16?12:genre).map(function(row){
+        return function(next){list(row,function(data){next(Object.assign(data,row));},function(){next(null);});};
+      });
+      function next(ok,empty){L.Api.partNext(parts,3,ok,empty || function(){ok([]);});}
+      next(done,fail);
+      return next;
+    }
+    function full(p,done,fail){
+      var slug=p.slug || (p.card || {}).slug;
+      if(!slug) return tmdb.full(Object.assign({},p,{source:'tmdb'}),done,fail);
+      details({slug:slug}).then(function(d){
+        var c=titleCard(d);
+        c.runtime=d.runtime;
+        if(d.imdb_id) c.imdb_id='tt'+String(d.imdb_id).replace(/^tt/,'').padStart(7,'0');
+        if(+d.themoviedb_id){
+          c.id=c.themoviedb_id=+d.themoviedb_id;
+          c.source='tmdb';
+        }
+        p.id=c.id;
+        p.card=c;
+        function fallback(){
+          done({movie:c,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},
+            recomend:{results:(d.recommendations || []).filter(function(x){return x.slug;}).map(titleCard)},
+            collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
+        }
+        if(!c.themoviedb_id || !tmdb.full) return fallback();
+        tmdb.full(Object.assign({},p,{method:c.method,source:'tmdb'}),function(data){
+          if(!data || !data.movie) return fallback();
+          var m=data.movie;
+          m.kinobaza_id=c.kinobaza_id;
+          m.slug=c.slug;
+          m.themoviedb_id=c.id;
+          if(d.name_uk){m.title=d.name_uk;if(c.method==='tv') m.name=d.name_uk;}
+          if(d.plot_uk) m.overview=d.plot_uk;
+          done(data);
+        },fallback);
+      },fail);
+    }
+    function seasons(c,from,done){
+      if(!c.slug) return tmdb.seasons(c,from,done);
+      var out={};
+      Promise.all(from.map(function(n){
+        return request('/titles/'+encodeURIComponent(c.slug)+'/episodes?season='+Number(n)).then(function(json){
+          out[n]={season_number:+n,name:'Сезон '+n,episodes:json.data.map(function(e){
+            return {id:e.id,season_number:e.season,episode_number:e.episode,name:e.title,overview:e.body,
+              still_path:e.poster_tmdb,air_date:e.release_date?new Date(e.release_date*1000).toISOString().slice(0,10):''};
+          })};
+        });
+      })).then(function(){done(out);},function(){done(null);});
+    }
+    function decode(q){try{return decodeURIComponent(q || '');}catch(e){return q;}}
+    function find(p,done){
+      search(decode(p.query),1).then(function(data){
+        var cards=(data.data || []).map(titleCard);
+        done(['movie','tv'].map(function(type){
+          return {title:type==='movie'?'Фільми':'Серіали',type:type,source:source,
+            results:cards.filter(function(c){return c.method===type;})};
+        }).filter(function(section){return section.results.length;}));
+      },function(){done([]);});
+    }
+    L.Api.sources[source]={main:feed,category:feed,list:list,full:full,seasons:seasons,person:tmdb.person,
+      clear:function(){},search:find,menu:function(p,done){done(genres.map(function(title,i){return {title:title,id:i+1};}));},
+      menuCategory:function(p,done){done(rows(p.action==='tv'?2:1));},
+      discovery:function(){return {title:'Кінобаза',params:{save:true},search:find,onCancel:function(){},
+        onSelect:function(p,close){var c=p.element;if(close) close();L.Activity.push({component:'full',url:'',source:source,id:c.id,method:c.method,card:c});},
+        onMore:function(p,close){if(close) close();L.Activity.push({component:'category_full',source:source,url:'',page:1,query:encodeURIComponent(p.query || '')});}};}};
+    var choices=L.Params.values.source || {tmdb:'TMDB'};
+    choices.kinobaza='Кінобаза';
+    L.Params.select('source',choices,(L.Params.defaults || {}).source || 'tmdb');
+    button('source','Основне джерело','Виберіть джерело для головної сторінки, фільмів і серіалів',function(){
+      var prev=L.Controller.enabled().name;
+      function back(){L.Controller.toggle(prev);}
+      L.Select.show({title:'Основне джерело',items:Object.keys(choices).map(function(k){
+        return {title:choices[k],value:k,selected:S.field('source')===k};
+      }),onBack:back,onSelect:function(item){
+        S.set('source',item.value);
+        back();
+        notify('Джерело — '+item.title+'. Відкрийте головну сторінку заново.');
+      }});
+    });
   }
   A.addComponent({component:'kb_direct',name:'Кінобаза Direct',before:'interface',
     icon:'<svg viewBox="0 0 32 32"><path fill="currentColor" d="M3 4h26v24H3zM12 9v14l11-7z" fill-rule="evenodd"/></svg>'});
-  button('top','Каталог','Відкрити картку через TMDB',function(){browse('',1);});
-  A.addParam({component:'kb_direct',param:{name:'kbd_query',type:'input',values:'',placeholder:'Введіть назву',default:''},
-    field:{name:'Пошук за назвою'},onChange:function(v){if(v) browse(v,1);}});
+  installSource();
   button('login','Увійти','Прямий вхід до Кінобази. Токен зберігається на пристрої.',login);
   button('logout','Вийти','Видалити локальний токен профілю',function(){S.set(profile(),{});notify('Вихід виконано');});
   window.KBDirect = {library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
