@@ -1,4 +1,4 @@
-// Кінобаза Direct Sync 2.3 • обмін через акаунт Кінобази
+// Кінобаза Direct Sync 2.3.1 • обмін через акаунт Кінобази
 (function(L){
   'use strict';
   function init(){
@@ -123,10 +123,25 @@
       guard(owner);
       var s=read(owner);s.done[key]=true;save(owner,s);
     }
+    function rowsOf(response){
+      if(Array.isArray(response)) return response;
+      if(!response || response.error) return null;
+      var data=response.data;
+      if(Array.isArray(data)) return data;
+      if(data && Array.isArray(data.data)) return data.data;
+      if(Array.isArray(response.results)) return response.results;
+      if(Array.isArray(response.items)) return response.items;
+      if((response.total===0 || response.total==='0') && data==null) return [];
+      if(data && typeof data==='object'){
+        var keys=Object.keys(data);
+        if(keys.length && keys.every(function(k){return /^\d+$/.test(k);})) return keys.map(function(k){return data[k];});
+      }
+      return null;
+    }
     async function exchange(owner,manual,importOnly){
       if(!owner || busy) return;
       busy=true;
-      var stage="читання Lampa", count=0, sent=0, skipped=0, known=new Map(), series=new Map();
+      var incomplete=[], stage="читання Lampa", count=0, sent=0, skipped=0, known=new Map(), series=new Map();
       function add(c,tag){
         guard(owner);
         if(!F.check(c)[tag]){F.add(tag,c);count++;}
@@ -142,13 +157,15 @@
             stage=({11:'закладки',10:'обране',27:'переглянуті',51:'підписки'})[cfg[0]]+' • стор. '+page;
             await before(owner);
             var result=await kb.library(owner,'list',cfg[0],page);
-            if(!Array.isArray(result.data)) throw Error('lists');
+            var rows=rowsOf(result);
+            if(!rows){incomplete.push(stage);break;}
             var previousSize=seen.size;
-            for(var row of result.data){
-              var flag={10:'myFavorite',11:'myWatchlist',27:'mySeenlist',51:'myFollow'}[cfg[0]];
-              if(row[flag]===false || row[flag]===0){skipped++;continue;}
+            for(var row of rows){
+              if(!row || !(+row.id>0)){skipped++;continue;}
               if(seen.has(row.id)) continue;
               seen.add(row.id);
+              var flag={10:'myFavorite',11:'myWatchlist',27:'mySeenlist',51:'myFollow'}[cfg[0]];
+              if(row[flag]===false || row[flag]===0){skipped++;continue;}
               if(!known.has(row.id)){
                 await pause();guard(owner);
                 stage='картка №'+Number(row.id);
@@ -172,7 +189,7 @@
               }
               if(kb.tv(c)) series.set(d.id,{c:c,d:d});
             }
-            if(previousSize===seen.size || seen.size>=Number(result.total) || !result.data.length) break;
+            if(previousSize===seen.size || seen.size>=Number(result.total) || !rows.length) break;
             page++;
           }
         }
@@ -194,8 +211,10 @@
             await before(owner);
             try{var episodes=await kb.library(owner,'episodes',meta.slug,season);}
             catch(err){if(err.message==='HTTP 404' || err.message==='invalid'){skipped++;continue;}throw err;}
-            if(!Array.isArray(episodes.data)) throw Error('episodes');
-            for(var ep of episodes.data){
+            var episodeRows=rowsOf(episodes);
+            if(!episodeRows){incomplete.push(stage);continue;}
+            for(var ep of episodeRows){
+              if(!ep || !(+ep.id>0)){skipped++;continue;}
               if(+ep.season!==season || !(+ep.episode>0)) continue;
               var n=+ep.episode, hash=L.Utils.hash([season,season>10?':':'',n,name].join(''));
               var link=T.link ? T.link(showCard,season,n) : null;
@@ -218,7 +237,8 @@
           }
         }
         guard(owner);
-        if(importOnly) kb.notify('Імпорт завершено • додано в Lampa '+count+' • пропущено '+skipped);
+        if(incomplete.length) kb.notify('Частково • додано '+count+' • невідомий формат: '+incomplete[0]+(incomplete.length>1?' та ще '+(incomplete.length-1):''));
+        else if(importOnly) kb.notify('Імпорт завершено • додано в Lampa '+count+' • пропущено '+skipped);
         else if(manual || count || sent) kb.notify('Додано в Lampa '+count+' • надіслано серій '+sent+' • пропущено '+skipped);
       }catch(e){
         report(stage,e);
