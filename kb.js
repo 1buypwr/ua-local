@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.2 • Lampa NextGen
+// Кінобаза Direct 2.2.1 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -103,6 +103,12 @@
       field:{name:title,description:description},onChange:run});
   }
   function error(e) { notify('Кінобаза • '+(/^HTTP \d+$/.test(e.message) ? e.message : 'Перевірте мережу та доступ до API')); }
+  // Keep the modal mounted for remote focus while Siaivo owns the keyboard.
+  if(typeof document!=='undefined'){
+    var loginStyle=document.createElement('style');
+    loginStyle.textContent='body.keyboard-input--visible .modal.kbd-login{opacity:0!important;pointer-events:none!important;transition:none!important;animation:none!important}';
+    document.head.appendChild(loginStyle);
+  }
   var loginOpen=false;
   function login() {
     if(loginOpen) return;
@@ -124,6 +130,7 @@
       if(L.Controller.enabled().name!==prev) L.Controller.toggle(prev);
     }
     function edit(i){
+      box.closest('.modal').addClass('kbd-login');
       var secret=i===1;
       L.Input.edit({title:secret?'Пароль':'Електронна пошта',value:secret?'':email,
         password:secret,keyboard:'lampa',nosave:true,nomic:true},function(value){
