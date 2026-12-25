@@ -1,4 +1,4 @@
-// Кінобаза Direct Sync 2.1 • обмін через акаунт Кінобази
+// Кінобаза Direct Sync 2.3 • обмін через акаунт Кінобази
 (function(L){
   'use strict';
   function init(){
@@ -17,6 +17,33 @@
       if(key==='both' && state.both) both(false);
       else if(state.auto) schedule();
     }
+    var calls=[], cooldown=0;
+    async function before(owner){
+      guard(owner);
+      var now=Date.now();
+      if(now<cooldown) throw Error('HTTP 429');
+      calls=calls.filter(function(t){return now-t<61000;});
+      if(calls.length>=45){
+        kb.notify('Пауза до хвилини через ліміт Кінобази. Обмін продовжиться автоматично.');
+        await new Promise(function(next){setTimeout(next,61000-(now-calls[0]));});
+        guard(owner);
+        calls.shift();
+      }
+      calls.push(Date.now());
+    }
+    function report(stage,e){
+      var code=e && e.message;
+      if(code==='HTTP 429') cooldown=Date.now()+61000;
+      var reasons={'HTTP 401':'401 • увійдіть повторно','HTTP 403':'403 • доступ заборонено',
+        'HTTP 429':'429 • повторіть за дві хвилини',session:'профіль змінився',credentials:'увійдіть повторно',
+        invalid:'некоректний ідентифікатор',android:'помилка мережевого модуля Android',
+        version:'оновіть обидва плагіни та Lampa',timeout:'час очікування вичерпано',
+        API:'неочікувана відповідь API',lists:'невідомий формат списку',episodes:'невідомий формат серій'};
+      var reason=reasons[code] || (/^HTTP [0-9]{3}$/.test(code)?code:
+        e.name==='SyntaxError'?'сервер повернув не JSON':e.name==='AbortError'?'час очікування вичерпано':
+        e.name==='QuotaExceededError'?'сховище Lampa заповнено':e.name==='TypeError'?'помилка даних або мережі':'помилка обробки');
+      kb.notify('Зупинено • '+stage+' • '+reason);
+    }
     function schedule(){
       if(busy) return;
       clearTimeout(timer);
@@ -29,7 +56,7 @@
       var state=read(owner);
       if(!manual && (!state.auto || state.both)) return;
       busy=true;
-      var sent=0, skipped=0, failed=false;
+      var sent=0, skipped=0, failed=false, stage='читання Lampa';
       try {
         var full=F.full(), cards=(full.card || []).slice();
         for(var c of cards){
@@ -43,7 +70,8 @@
           if(!lists.length) continue;
           var key=(kb.tv(c)?'tv':'movie')+'_'+(c.kinobaza_id?'kb'+c.kinobaza_id:(c.source || 'tmdb')+'_'+(c.themoviedb_id || c.id));
           if(lists.every(function(l){return state.done[key+'_'+l];})) continue;
-          var id=await kb.resolve(c);
+          stage='пошук тайтлу';
+          var id=await kb.resolve(c,false,()=>before(owner));
           if(!id){skipped++;continue;}
           for(var list of lists){
             state=read(owner);
@@ -51,6 +79,7 @@
             if(list==='seenlist' && !flags.viewed && !complete(c) && !state.history) continue;
             var target='kb_'+id+'_'+list;
             if(!state.done[target]){
+              stage="експорт позначки";await before(owner);
               await kb.mark(id,list,owner);
               sent++;
               state=read(owner);
@@ -63,7 +92,7 @@
         }
       } catch(e){
         failed=true;
-        kb.notify('Експорт зупинено • '+(/^HTTP \d+$/.test(e.message)?e.message:'Перевірте з’єднання та вхід'));
+        report(stage,e);return false;
       } finally {
         busy=false;
         if(owner===kb.owner() && !failed && (manual || sent))
@@ -97,7 +126,7 @@
     async function exchange(owner,manual,importOnly){
       if(!owner || busy) return;
       busy=true;
-      var count=0, sent=0, skipped=0, known=new Map(), series=new Map();
+      var stage="читання Lampa", count=0, sent=0, skipped=0, known=new Map(), series=new Map();
       function add(c,tag){
         guard(owner);
         if(!F.check(c)[tag]){F.add(tag,c);count++;}
@@ -110,9 +139,11 @@
           var page=1, seen=new Set();
           while(true){
             guard(owner);
+            stage=({11:'закладки',10:'обране',27:'переглянуті',51:'підписки'})[cfg[0]]+' • стор. '+page;
+            await before(owner);
             var result=await kb.library(owner,'list',cfg[0],page);
-            if(!Array.isArray(result.data)) throw Error('API');
-            var before=seen.size;
+            if(!Array.isArray(result.data)) throw Error('lists');
+            var previousSize=seen.size;
             for(var row of result.data){
               var flag={10:'myFavorite',11:'myWatchlist',27:'mySeenlist',51:'myFollow'}[cfg[0]];
               if(row[flag]===false || row[flag]===0){skipped++;continue;}
@@ -120,10 +151,15 @@
               seen.add(row.id);
               if(!known.has(row.id)){
                 await pause();guard(owner);
-                var detail=await kb.details(row);
+                stage='картка №'+Number(row.id);
+                if(!row.slug){skipped++;continue;}
+                await before(owner);
+                try{var detail=await kb.details(row);}
+                catch(err){if(err.message==='HTTP 404'){skipped++;continue;}throw err;}
                 if(+detail.id!==+row.id || !(+detail.themoviedb_id>0)){skipped++;continue;}
                 known.set(row.id,detail);
               }
+              stage="запис у Lampa";
               var d=known.get(row.id), c=card(d), old=existing.get(String(c.id));
               if(old && (kb.tv(old)!==kb.tv(c) || (old.source && !['tmdb','cub'].includes(old.source)))){skipped++;continue;}
               if(old) c=Object.assign({},c,old,{kinobaza_id:d.id,slug:d.slug});
@@ -136,14 +172,15 @@
               }
               if(kb.tv(c)) series.set(d.id,{c:c,d:d});
             }
-            if(before===seen.size || seen.size>=Number(result.total) || !result.data.length) break;
+            if(previousSize===seen.size || seen.size>=Number(result.total) || !result.data.length) break;
             page++;
           }
         }
         for(var show of local){
           if(!kb.tv(show) || !F.check(show).history || series.has(show.kinobaza_id)) continue;
           guard(owner);
-          var info=await kb.resolve(show,true);
+          stage='пошук серіалу';
+          var info=await kb.resolve(show,true,()=>before(owner));
           if(info && !series.has(info.id)) series.set(info.id,{c:show,d:info});
         }
         for(var pair of series.values()){
@@ -152,7 +189,12 @@
           if(!name || !+meta.number_of_seasons){skipped++;continue;}
           for(var season=1;season<=+meta.number_of_seasons;season++){
             await pause();guard(owner);
-            var episodes=await kb.library(owner,'episodes',meta.slug,season);
+            stage='серіал №'+Number(meta.id)+' • сезон '+season;
+            if(!meta.slug){skipped++;break;}
+            await before(owner);
+            try{var episodes=await kb.library(owner,'episodes',meta.slug,season);}
+            catch(err){if(err.message==='HTTP 404' || err.message==='invalid'){skipped++;continue;}throw err;}
+            if(!Array.isArray(episodes.data)) throw Error('episodes');
             for(var ep of episodes.data){
               if(+ep.season!==season || !(+ep.episode>0)) continue;
               var n=+ep.episode, hash=L.Utils.hash([season,season>10?':':'',n,name].join(''));
@@ -167,6 +209,7 @@
                 add(showCard,'history');
                 remember(owner,key);
               } else if(!importOnly && road.percent>=90 && !read(owner).done[key]){
+                stage='позначка серії';await before(owner);
                 await kb.library(owner,'watch',ep.id);
                 remember(owner,key);sent++;
                 await pause();
@@ -178,7 +221,7 @@
         if(importOnly) kb.notify('Імпорт завершено • додано в Lampa '+count+' • пропущено '+skipped);
         else if(manual || count || sent) kb.notify('Додано в Lampa '+count+' • надіслано серій '+sent+' • пропущено '+skipped);
       }catch(e){
-        kb.notify(e.message==='version'?'Оновіть обидва плагіни та Lampa':'Обмін перервано • '+(/^HTTP \d+$/.test(e.message)?e.message:'перевірте акаунт та API'));
+        report(stage,e);
       }finally{busy=false;}
     }
     async function both(manual){
@@ -186,7 +229,7 @@
       if(!owner) return manual && kb.notify('Увійдіть у Кінобазу');
       if(busy) return manual && kb.notify('Синхронізація триває');
       if(!manual && !read(owner).both) return;
-      await run(true);
+      if(await run(true)===false) return;
       if(owner===kb.owner() && (manual || read(owner).both)) await exchange(owner,manual);
     }
     kb.button('import','Кінобаза → Lampa','Імпортувати закладки, обране, переглянуті фільми та серії без експорту й видалень.',function(){
