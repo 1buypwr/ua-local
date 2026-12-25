@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.2.2 • Lampa NextGen
+// Кінобаза Direct 2.3 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -22,7 +22,10 @@
         clearTimeout(timer);
         try {
           if(failed){
-            var status=Number(data && (data.status || data.code));
+            if(data && data.responseText){
+              try{if(JSON.parse(data.responseText).error==='invalid_credentials') data.error='invalid_credentials';}catch(ignore){}
+            }
+            var status=Number(data && (data.status || data.statusCode || data.code));
             if(data && data.error==='invalid_credentials') throw Error('credentials');
             throw Error(status ? 'HTTP '+status : 'android');
           }
@@ -39,7 +42,7 @@
   function request(path, body, token) {
     var headers = {Accept:'application/json'};
     if (token) headers.Authorization = 'Bearer ' + token;
-    if((token || path==='/login') && window.AndroidJS && L.Android && L.Android.httpReq){
+    if(window.AndroidJS && L.Android && L.Android.httpReq && (window.AndroidJS.httpReq || token || path==='/login')){
       if(!window.AndroidJS.httpReq) return Promise.reject(Error('android'));
       return androidRequest(path,body,headers);
     }
@@ -59,10 +62,11 @@
   }
   function details(row) { return request('/titles/' + encodeURIComponent(row.slug)); }
   function tv(c) { return !!(c.first_air_date || c.name || c.original_name || c.media_type === 'tv' || c.number_of_seasons); }
-  async function resolve(c, detailed) {
+  async function resolve(c, detailed, before) {
     if (+c.kinobaza_id > 0) {
       if (!detailed) return +c.kinobaza_id;
       if (c.slug) {
+        if(before) await before();
         var item = await details(c);
         if (+item.id === +c.kinobaza_id) return item;
       }
@@ -70,12 +74,14 @@
     var id = c.themoviedb_id || ((!c.source || c.source === 'tmdb') && c.id);
     var q = c.original_title || c.original_name || c.title || c.name;
     if (!q || !+id) return 0;
+    if(before) await before();
     var rows = (await search(q)).data;
     var year = parseInt(c.release_date || c.first_air_date || c.year,10);
     var candidates = rows.filter(function(r){
       return (r.number_of_episodes > 0) === tv(c) && (!year || Math.abs(r.year-year)<=1);
     });
     for (var row of candidates.slice(0,4)) {
+      if(before) await before();
       var d = await details(row);
       if (+d.themoviedb_id === +id && +d.id === +row.id) return detailed ? d : +d.id;
     }
@@ -86,8 +92,8 @@
     if (!s.token || owner!==profile()+'_'+s.id) throw Error('session');
     if(action==='list' && [10,11,27,51].includes(value) && Number.isInteger(page))
       return request('/titles?list_type='+value+'&user_id='+encodeURIComponent(s.id)+'&page='+page,null,s.token);
-    if(action==='episodes' && /^[a-z0-9_-]+$/i.test(value) && Number.isInteger(page))
-      return request('/titles/'+value+'/episodes?season='+page,null,s.token);
+    if(action==='episodes' && typeof value==='string' && value && !/[/?#]/.test(value) && !/^\.+$/.test(value) && Number.isInteger(page))
+      return request('/titles/'+encodeURIComponent(value)+'/episodes?season='+page,null,s.token);
     if(action==='watch' && /^[1-9][0-9]*$/.test(value))
       return request('/episodes/'+value+'/watch',{},s.token);
     throw Error('invalid');
