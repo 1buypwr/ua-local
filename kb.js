@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.3.1 • Lampa NextGen
+// Кінобаза Direct 3.0 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -300,7 +300,7 @@
         }).filter(function(section){return section.results.length;}));
       },function(){done([]);});
     }
-    L.Api.sources[source]={main:feed,category:feed,list:list,full:full,seasons:seasons,person:tmdb.person,
+    L.Api.sources[source]={titleCard:titleCard,main:feed,category:feed,list:list,full:full,seasons:seasons,person:tmdb.person,
       clear:function(){},search:find,menu:function(p,done){done(genres.map(function(title,i){return {title:title,id:i+1};}));},
       menuCategory:function(p,done){done(rows(p.action==='tv'?2:1));},
       discovery:function(){return {title:'Кінобаза',params:{save:true},search:find,onCancel:function(){},
@@ -326,7 +326,7 @@
   installSource();
   button('login','Увійти','Прямий вхід до Кінобази. Токен зберігається на пристрої.',login);
   button('logout','Вийти','Видалити локальний токен профілю',function(){S.set(profile(),{});notify('Вихід виконано');});
-  window.KBDirect = {library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
+  window.KBDirect = {version:'3.0',library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
     owner:function(){var s=session();return s.token ? profile()+'_'+s.id : ''; }};
   window.dispatchEvent(new Event('kbd-ready'));
 })(Lampa);
