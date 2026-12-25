@@ -1,4 +1,4 @@
-// Кінобаза Direct 2.2.1 • Lampa NextGen
+// Кінобаза Direct 2.2.2 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -133,13 +133,16 @@
       box.closest('.modal').addClass('kbd-login');
       var secret=i===1;
       L.Input.edit({title:secret?'Пароль':'Електронна пошта',value:secret?'':email,
-        password:secret,keyboard:'lampa',nosave:true,nomic:true},function(value){
+        password:secret,keyboard:'integrate',nosave:true,nomic:true},function(value){
         if(closed) return;
         if(secret) password=value || '';
         else email=(value || '').trim();
         rows[i].find('.settings-param__value').text(secret?(password?'••••••••':'Ввести'):(email || 'Ввести'));
       });
-      if(secret) $('.settings-input #orsay-keyboard').attr('type','password');
+      $('.settings-input #orsay-keyboard').attr({
+        type:secret?'password':'email',autocapitalize:'none',autocorrect:'off',
+        spellcheck:'false',enterkeyhint:'done'
+      });
     }
     async function submit(){
       if(!email || !password) return notify('Введіть електронну пошту та пароль');
