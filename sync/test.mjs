@@ -24,6 +24,8 @@ try{
   assert.equal(await tg('/pair',99),'');
   async function device(){
     const code=(await tg('/pair')).match(/\d{12}/)[0],store={},actions={},events={},times={},marks=[];
+    let menu;
+    const full={card:[],book:[],history:[],like:[]};
     const listener={follow:(key,fn)=>events[key]=fn};
     class XHR{
       open(method,url){this.route=url.split('/').pop();this.headers={};}
@@ -34,9 +36,11 @@ try{
       }
     }
     const Lampa={SettingsApi:{addComponent(){},addParam:p=>actions[p.param.name]=p.onChange},
-      Storage:{get:(k,v)=>k==='sync_server'?'https://sync.test':v},Controller:{enabled:()=>({}),toggle(){}},
-      Input:{edit:(_,fn)=>fn(code)},Player:{listener},PlayerVideo:{listener},
-      Favorite:{listener,full:()=>({card:[]}),check:()=>({}),add:(tag,c)=>marks.push([tag,c.id])},
+      Storage:{set(){},get:(k,v)=>k==='sync_server'?'https://sync.test':v},Controller:{enabled:()=>({}),toggle(){}},
+      Select:{show:m=>menu=m},Input:{edit:(opts,fn)=>fn(opts.layout?code:'Кіно')},Player:{listener},PlayerVideo:{listener},
+      Favorite:{listener,full:()=>full,read(){},check:c=>Object.fromEntries(['book','history','like'].map(t=>[t,full[t].includes(c.id)])),
+        add(tag,c){marks.push([tag,c.id]);full[tag].unshift(c.id);full.card.push(c);events.add({where:tag,card:c});},
+        remove(tag,c){full[tag]=full[tag].filter(id=>id!==c.id);events.remove({where:tag,card:c,method:'id'});}},
       Timeline:{listener,view:h=>times[h],update:r=>times[r.hash]=r},Noty:{show(){}}};
     vm.runInNewContext(readFileSync('../sync.js','utf8'),{Lampa,window:{addEventListener(){}},
       localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},setInterval(){},setTimeout(){},XMLHttpRequest:XHR});
@@ -47,7 +51,7 @@ try{
     }
     actions.sync_pair();await wait(()=>state().last);
     assert.equal((await post('pair',{code})).status,403);
-    return {state,events,times,marks,actions,wait};
+    return {state,events,times,marks,actions,wait,full,choose:i=>menu.onSelect(menu.items[i]),refresh:()=>actions.sync_restore()};
   }
   const a=await device();
   a.events.add({where:'book',card:{id:12,title:'Demo',url:'private'}});
@@ -60,12 +64,32 @@ try{
   assert.equal(b.times[123].time,5077);
   assert.equal(b.times[123].episode,7);
   assert.deepEqual(b.marks,[['book',12],['history',13]]);
-  const call=(d,items)=>post('sync',{cursor:0,items},{Authorization:'Bearer '+d.state().token});
+  const call=(d,items)=>post('sync',{version:'1.1',cursor:0,items},{Authorization:'Bearer '+d.state().token});
   const page=await (await call(a,[{key:'t:123',time:4,duration:20,percent:20,updated:1}])).json();
   assert.equal(page.items.find(r=>r.key==='t:123').time,5077);
   assert(!JSON.stringify(page).includes('private'));
+  b.actions.sync_categories();b.choose(0);b.choose(1);b.choose(0);b.choose(0);
+  await b.refresh();await a.refresh();
+  assert(Object.values(a.state().meta).some(m=>m.name==='Кіно'));
+  assert(Object.keys(a.state().meta).some(k=>k.startsWith('u:')));
+  a.events.add({where:'book',card:{id:55}});
+  await a.refresh();await b.refresh();
+  assert.deepEqual(b.full.book,[55,12]);
+  b.full.book.reverse();
+  await b.actions.sync_order();await a.refresh();
+  assert.deepEqual(a.full.book,[12,55]);
+  const copy=(await tg('/backup')).match(/\d{13}/)[0];
+  assert((await tg('/backups')).includes(copy));
+  a.events.remove({where:'book',method:'id',card:{id:12}});
+  a.events.add({where:'like',card:{id:12}});
+  await a.refresh();await b.refresh();
+  assert.deepEqual(b.full.book,[55]);assert.deepEqual(b.full.like,[12]);
+  assert(!Object.keys(b.state().pending).length);
+  assert((await tg('/restore '+copy)).includes('Відновлено'));
+  await b.refresh();
+  assert.deepEqual(b.full.book,[12,55]);assert.deepEqual(b.full.like,[12]);
   await tg('/revoke '+a.state().id);
   assert.equal((await call(a,[])).status,401);
   assert.equal((await call(b,[])).status,200);
-  console.log('OK: D1, Telegram checks, two devices, 5077s, bookmarks, history, stale write, revoke');
+  console.log('OK: D1, Telegram checks, two devices, 5077s, bookmarks, history, stale write, categories, order, deletion, backup, restore, revoke');
 }finally{global.fetch=original;await mf.dispose();}
