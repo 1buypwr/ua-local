@@ -132,12 +132,33 @@ try{
   message='';await worker.scheduled({scheduledTime:midnight+36000000},env);
   assert(message.includes('FullHD'));assert.equal(await tg('/backups'),before);
   await push();message='';await worker.scheduled({scheduledTime:midnight+40000000},env);assert.equal(message,'');
+  const movie={key:'f:book:tmdb:movie:912',updated:Date.now(),card:{id:912,title:'Тест',original_title:'Test',release_date:'2025-07-01'}};
+  assert.equal((await call(b,[movie])).status,200);
+  let quality='CAM 1080p',voice='Дубляж',requests=0;
+  global.fetch=async (url,opts)=>{
+    if(url.includes('api.telegram.org'))return telegram(url,opts);
+    requests++;
+    assert(url.startsWith('https://kinotron.tv/'));
+    if(url.includes('index.php'))return new Response('<a class="th-in" href="https://kinotron.tv/1-test.html"><span>2025 • </span></a>');
+    return new Response(`<div class="foriginal">Test</div><div class="fsubtitle fx-1">Фільм українською</div>
+      <li><span>Рік:</span> 2025</li><li><span>Озвучення:</span> ${voice}</li><div class="fquality">${quality}</div>`);
+  };
+  await tg('/quiet off');
+  const run=async h=>{message='';await worker.scheduled({scheduledTime:midnight+h*3600000},env);return message;};
+  assert.equal(await run(13),'');
+  quality='1080p';voice='Українські субтитри';assert.equal(await run(14),'');
+  voice='Дубляж';assert.match(await run(15),/1080p.*KinoTron/s);
+  assert.match(await tg('/status'),/збігів 1/);
+  assert.equal(await run(16),'');
+  quality='2160p';assert.match(await run(17),/2160p/);
+  assert.equal(await run(18),'');
+  await tg('/ua off');const n=requests;await run(19);assert.equal(requests,n);
   const stat={key:'s:abcd1234abcd1234:20261221',seconds:160,updated:Date.now()};
   await call(a,[stat]);await call(a,[stat]);
   await call(b,[{...stat,key:'s:aaaa1234aaaa1234:20261221',seconds:40}]);
   const stats=await (await call(b,[])).json();
   assert.equal(stats.items.reduce((total,r)=>total+(r.seconds||0),0),200);
-  assert((await tg('/status')).includes('1.4'));
+  assert((await tg('/status')).includes('1.5'));
   await tg('/revoke '+a.state().id);
   assert.equal((await call(a,[])).status,401);
   assert.equal((await call(b,[])).status,200);

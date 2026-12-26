@@ -29,10 +29,83 @@ async function hdQueue(sql,owner,min,entries){
     if(!x||x.language!=='uk'||![720,1080,2160].includes(x.height)||x.height<min||
        !/^(movie|tv):[a-zA-Z0-9_-]{1,80}(:\d{1,4}:\d{1,5})?$/.test(x.key)||typeof x.title!=='string')continue;
     const msg='🇺🇦 Українська доріжка · '+x.height+'p\n'+x.title.slice(0,180);
-    ops.push(sql('INSERT OR IGNORE INTO notify_queue(owner,k,message) VALUES(?,?,?)',owner,'hd:'+x.key,msg));
+    const key='hd:'+x.key;
+    if(x.height===2160){
+      const old=await sql('SELECT sent,message FROM notify_queue WHERE owner=? AND k=?',owner,key).first();
+      if(old&&!old.message.startsWith('🇺🇦 Українська доріжка · 2160p')){
+        if(old.sent)ops.push(sql('INSERT OR IGNORE INTO notify_queue(owner,k,message) VALUES(?,?,?)',owner,key+':4k',msg));
+        else ops.push(sql('UPDATE notify_queue SET message=? WHERE owner=? AND k=? AND sent=0',msg,owner,key));
+        continue;
+      }
+    }
+    ops.push(sql('INSERT OR IGNORE INTO notify_queue(owner,k,message) VALUES(?,?,?)',owner,key,msg));
   }
   if(ops.length)await sqlBatch(ops);
   async function sqlBatch(list){for(const op of list)await op.run();}
+}
+// Public catalog metadata only. Never fetch a player or a URL supplied by a device.
+async function catalog(path){
+  const res=await fetch('https://kinotron.tv'+path,{redirect:'error',signal:AbortSignal.timeout(7000)});
+  if(!res.ok)throw Error('catalog HTTP '+res.status);
+  const html=await res.text();
+  if(!html||html.length>1500000||/Just a moment\.\.\.|cf-chl-/i.test(html))throw Error('catalog unavailable');
+  return html;
+}
+function normalized(s){
+  return String(s||'').toLowerCase().replace(/&amp;/g,'&').replace(/['’ʼ]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+async function catalogHeight(c,type){
+  const name=type==='tv'?c.original_name||c.original_title:c.original_title||c.original_name;
+  const year=String((type==='tv'?c.first_air_date:c.release_date)||c.year||'').slice(0,4);
+  if(!normalized(name)||!/^\d{4}$/.test(year))return 'metadata';
+  const title=c.title||c.name||name;
+  const page=await catalog('/index.php?do=search&subaction=search&story='+encodeURIComponent(String(title).slice(0,120)));
+  const cards=page.matchAll(/<a class="th-in" href="https:\/\/kinotron\.tv(\/\d+-[\w-]+\.html)">([\s\S]*?)<\/a>/gi);
+  let attempts=0,seen=false;
+  for(const [,path,card] of cards){
+    seen=true;
+    if(!card.includes('>'+year+' •')||card.includes('th-episode')!==(type==='tv'))continue;
+    const html=await catalog(path);
+    const original=html.match(/class="foriginal">([^<]+)</i)?.[1];
+    const subtitle=html.match(/class="fsubtitle fx-1">([^<]+)</i)?.[1]||'';
+    const voice=html.match(/Озвучення:<\/span>\s*([^<]+)</i)?.[1]||'';
+    const quality=html.match(/class="fquality">([^<]+)</i)?.[1]||'';
+    if(normalized(original)===normalized(name)&&html.includes('Рік:</span> '+year+'<')&&
+       /українською/i.test(subtitle)&&/серіал/i.test(subtitle)===(type==='tv')&&
+       /дубл|голос|закадр|українськ/i.test(voice)&&!/субтит|росій|відсут|немає/i.test(voice)&&
+       !/cam|\b(?:hd)?ts\b|екран/i.test(quality+' '+voice)){
+      const height=quality.match(/\b(720|1080|2160)p\b/i);
+      if(height)return Number(height[1]);
+      if(/\b4k\b/i.test(quality))return 2160;
+    }
+    if(++attempts>=2)break;
+  }
+  return seen?'unconfirmed':'no-results';
+}
+async function monitorAudio(sql,owner,min,now){
+  const {results}=await sql(`SELECT k,body FROM records WHERE owner=? AND k LIKE 'f:%'
+    AND COALESCE(json_extract(body,'$.deleted'),0)=0 ORDER BY stamp DESC`,owner).all();
+  const previous=await sql('SELECT k,checked FROM audio_monitor WHERE owner=?',owner).all();
+  const checked=new Map(previous.results.map(r=>[r.k,r.checked]));
+  const list=new Map();
+  for(const r of results){
+    const [,tag,,type]=r.k.split(':'),c=JSON.parse(r.body).card;
+    if(!['movie','tv'].includes(type)||!['book','like','look','scheduled','continued','wath','thrown','viewed'].includes(tag))continue;
+    const key=type+':'+(c.themoviedb_id||c.id);
+    if(!list.has(key))list.set(key,tag==='thrown'||tag==='viewed'&&type==='movie'?null:c);
+  }
+  const batch=[...list].filter(([k,c])=>c&&now-(checked.get(k)||0)>=3600000)
+    .sort(([a],[b])=>(checked.get(a)||0)-(checked.get(b)||0)).slice(0,4);
+  for(const [key,c] of batch){
+    let result;
+    try{result=await catalogHeight(c,key.split(':')[0]);}
+    catch{result='error';}
+    if(typeof result==='number'&&result>=min){
+      const title=String(c.title||c.name||c.original_title||c.original_name).slice(0,120);
+      await hdQueue(sql,owner,min,[{key,title:title+'\nЗа даними KinoTron · картка '+(key.startsWith('tv:')?'серіалу':'фільму'),language:'uk',height:result}]);
+    }
+    await sql('INSERT OR REPLACE INTO audio_monitor(owner,k,checked,result) VALUES(?,?,?,?)',owner,key,now,String(result)).run();
+  }
 }
 async function tick(env,now){
   const owner=env.OWNER_ID;
@@ -41,6 +114,10 @@ async function tick(env,now){
   const opt=await prefs(sql,owner);
   await sql('UPDATE sync_options SET last_run=? WHERE owner=?',now,owner).run();
   if(opt.weekly&&now-opt.last_backup>=604800000)await backup(sql,env,owner,now,true);
+  if(opt.hd){
+    try{await monitorAudio(sql,owner,opt.hd,now);}
+    catch{console.warn('UA monitor failed, check D1 schema');}
+  }
   await releases(env);
   if(opt.hd&&env.AUDIO_FEED_URL&&env.AUDIO_FEED_URL.startsWith('https://')){
     try{
@@ -70,9 +147,18 @@ async function webhook(msg,env,sql){
   let text='Sync • /status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
   if(cmd==='/status'){
     const o=await prefs(sql,owner);
-    text='Sync 1.4 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
+    text='Sync 1.5 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
       '\nCron UTC: '+(o.last_run?new Date(o.last_run).toISOString():'ще не запускався')+
       '\nАвтокопія UTC: '+(o.last_backup?new Date(o.last_backup).toISOString():'немає');
+    if(o.hd){
+      try{
+        const scan=await sql("SELECT MAX(checked) AS last FROM audio_monitor WHERE owner=?",owner).first();
+        if(scan.last){
+          const counts=await sql("SELECT COUNT(*) AS n,SUM(result='error') AS errors,SUM(CAST(result AS INTEGER)>=?) AS hits FROM audio_monitor WHERE owner=? AND checked=?",o.hd,owner,scan.last).first();
+          text+='\nKinoTron UTC '+new Date(scan.last).toISOString()+' · перевірено '+counts.n+' · збігів '+counts.hits+' · помилок '+counts.errors;
+        }else text+='\nKinoTron · перевірок ще немає';
+      }catch{text+='\nKinoTron · перевірте схему D1';}
+    }
   }else if(/^\/quiet (off|([01]?\d|2[0-3]) ([01]?\d|2[0-3]))$/.test(cmd)){
     const [,a,b]=cmd.split(' ');
     if(+a===+b)text='Вкажіть різні години або /quiet off';
@@ -87,7 +173,7 @@ async function webhook(msg,env,sql){
     await prefs(sql,owner);
     await sql('UPDATE sync_options SET hd=? WHERE owner=?',h,owner).run();
     await sql("DELETE FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'hd:%'",owner).run();
-    text=h?'Українська доріжка від '+h+'p · увімкніть також у Sync':'Сповіщення UA вимкнено';
+    text=h?'Українська доріжка від '+h+'p · фоновий моніторинг KinoTron':'Сповіщення UA вимкнено';
   }else if(/^\/weekly (on|off)$/.test(cmd)){
     await prefs(sql,owner);
     await sql('UPDATE sync_options SET weekly=? WHERE owner=?',cmd.endsWith(' on')?1:0,owner).run();
@@ -236,7 +322,7 @@ export default {
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4'});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.5'});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){
