@@ -96,7 +96,7 @@ try{
   assert((await tg('/source tmdb')).includes('TMDB_TOKEN'));
   env.TMDB_TOKEN='fake';
   assert((await tg('/source both')).includes('Кінобаза + TMDB'));
-  await tg('/alerts_on');
+  await tg('/quiet off');await tg('/alerts_on');
   const record={key:'f:look:tmdb:tv:100',updated:Date.now(),card:{id:100,name:'Demo',slug:'demo'}};
   assert.equal((await call(b,[record])).status,200);
   const telegram=global.fetch;
@@ -118,6 +118,26 @@ try{
   await tg('/source tmdb');kb=0;episode++;await worker.scheduled({},env);assert.equal(kb,0);assert(message.includes('S01E04'));
   await tg('/alerts_off');tm=0;await worker.scheduled({},env);assert.equal(tm,0);
   global.fetch=telegram;
+  await tg('/quiet 23 08');await tg('/ua 1080');
+  const push=()=>post('sync',{version:'1.1',items:[],cursor:0,audio:[
+    {key:'movie:222',title:'HD',height:720,language:'uk'},
+    {key:'movie:223',title:'FullHD',height:1080,language:'uk'}
+  ]},{Authorization:'Bearer '+b.state().token});
+  assert.equal((await push()).status,200);
+  const day=Date.now()+8*86400000;
+  const midnight=day-day%86400000;
+  message='';await worker.scheduled({scheduledTime:midnight},env);assert.equal(message,'');
+  const before=(await tg('/backups'));
+  assert(before.includes(String(midnight)));
+  message='';await worker.scheduled({scheduledTime:midnight+36000000},env);
+  assert(message.includes('FullHD'));assert.equal(await tg('/backups'),before);
+  await push();message='';await worker.scheduled({scheduledTime:midnight+40000000},env);assert.equal(message,'');
+  const stat={key:'s:abcd1234abcd1234:20261221',seconds:160,updated:Date.now()};
+  await call(a,[stat]);await call(a,[stat]);
+  await call(b,[{...stat,key:'s:aaaa1234aaaa1234:20261221',seconds:40}]);
+  const stats=await (await call(b,[])).json();
+  assert.equal(stats.items.reduce((total,r)=>total+(r.seconds||0),0),200);
+  assert((await tg('/status')).includes('1.4'));
   await tg('/revoke '+a.state().id);
   assert.equal((await call(a,[])).status,401);
   assert.equal((await call(b,[])).status,200);

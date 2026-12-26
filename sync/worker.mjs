@@ -4,13 +4,95 @@ const reply=(data,status=200)=>Response.json(data,{status,headers});
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 const random=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const hash=async value=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))));
+async function prefs(sql,owner){
+  await sql('INSERT OR IGNORE INTO sync_options(owner) VALUES(?)',owner).run();
+  return sql('SELECT * FROM sync_options WHERE owner=?',owner).first();
+}
+function quiet(range,now){
+  if(range==='off')return false;
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',hour:'2-digit',hourCycle:'h23'}).format(now));
+  const [a,b]=range.split('-').map(Number);
+  return a<b?hour>=a&&hour<b:hour>=a||hour<b;
+}
+async function backup(sql,env,owner,id,auto){
+  const ops=[
+    sql("INSERT OR IGNORE INTO snapshots SELECT owner,?,k,body FROM records WHERE owner=? AND COALESCE(json_extract(body,'$.deleted'),0)=0",id,owner),
+    sql('DELETE FROM snapshots WHERE owner=? AND created NOT IN (SELECT DISTINCT created FROM snapshots WHERE owner=? ORDER BY created DESC LIMIT 5)',owner,owner)
+  ];
+  if(auto)ops.push(sql('UPDATE sync_options SET last_backup=? WHERE owner=? AND EXISTS(SELECT 1 FROM snapshots WHERE owner=? AND created=?)',id,owner,owner,id));
+  return (await env.DB.batch(ops))[0].meta.changes;
+}
+async function hdQueue(sql,owner,min,entries){
+  if(!min||!Array.isArray(entries))return;
+  const ops=[];
+  for(const x of entries.slice(0,12)){
+    if(!x||x.language!=='uk'||![720,1080,2160].includes(x.height)||x.height<min||
+       !/^(movie|tv):[a-zA-Z0-9_-]{1,80}(:\d{1,4}:\d{1,5})?$/.test(x.key)||typeof x.title!=='string')continue;
+    const msg='🇺🇦 Українська доріжка · '+x.height+'p\n'+x.title.slice(0,180);
+    ops.push(sql('INSERT OR IGNORE INTO notify_queue(owner,k,message) VALUES(?,?,?)',owner,'hd:'+x.key,msg));
+  }
+  if(ops.length)await sqlBatch(ops);
+  async function sqlBatch(list){for(const op of list)await op.run();}
+}
+async function tick(env,now){
+  const owner=env.OWNER_ID;
+  if(!owner)return;
+  const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
+  const opt=await prefs(sql,owner);
+  await sql('UPDATE sync_options SET last_run=? WHERE owner=?',now,owner).run();
+  if(opt.weekly&&now-opt.last_backup>=604800000)await backup(sql,env,owner,now,true);
+  await releases(env);
+  if(opt.hd&&env.AUDIO_FEED_URL&&env.AUDIO_FEED_URL.startsWith('https://')){
+    try{
+      const res=await fetch(env.AUDIO_FEED_URL,{redirect:'error',signal:AbortSignal.timeout(8000)});
+      if(res.ok){
+        const feed=await res.json();
+        const {results}=await sql("SELECT body FROM records WHERE owner=? AND k LIKE 'f:%' AND COALESCE(json_extract(body,'$.deleted'),0)=0",owner).all();
+        const ids=new Set(results.map(r=>{const x=JSON.parse(r.body);return x.key.split(':')[3]+':'+(x.card.themoviedb_id||x.card.id);}));
+        await hdQueue(sql,owner,opt.hd,feed.filter(x=>x&&ids.has(String(x.key).split(':').slice(0,2).join(':'))));
+      }
+    }catch{console.warn('Audio feed unavailable');}
+  }
+  if(quiet(opt.quiet,now))return;
+  const {results}=await sql('SELECT k,message FROM notify_queue WHERE owner=? AND sent=0 ORDER BY rowid LIMIT 4',owner).all();
+  for(const row of results){
+    const res=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendMessage',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:owner,text:row.message})});
+    if(!res.ok)break;
+    await sql('UPDATE notify_queue SET sent=1 WHERE owner=? AND k=?',owner,row.k).run();
+  }
+}
 async function webhook(msg,env,sql){
   if(!msg || msg.chat?.type!=='private'||msg.from?.is_bot)return;
   const owner=String(msg.chat.id);
   if(owner!==env.OWNER_ID)return;
   const cmd=(msg.text||'').trim();
-  let text='Sync • /source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
-  if(/^\/source(?: (kb|tmdb|both))?$/.test(cmd)){
+  let text='Sync • /status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
+  if(cmd==='/status'){
+    const o=await prefs(sql,owner);
+    text='Sync 1.4 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
+      '\nCron UTC: '+(o.last_run?new Date(o.last_run).toISOString():'ще не запускався')+
+      '\nАвтокопія UTC: '+(o.last_backup?new Date(o.last_backup).toISOString():'немає');
+  }else if(/^\/quiet (off|([01]?\d|2[0-3]) ([01]?\d|2[0-3]))$/.test(cmd)){
+    const [,a,b]=cmd.split(' ');
+    if(+a===+b)text='Вкажіть різні години або /quiet off';
+    else{
+      const range=a==='off'?a:a+'-'+b;
+      await prefs(sql,owner);
+      await sql('UPDATE sync_options SET quiet=? WHERE owner=?',range,owner).run();
+      text='Тихі години · Київ · '+range;
+    }
+  }else if(/^\/ua (720|1080|2160|off)$/.test(cmd)){
+    const h=Number(cmd.split(' ')[1])||0;
+    await prefs(sql,owner);
+    await sql('UPDATE sync_options SET hd=? WHERE owner=?',h,owner).run();
+    await sql("DELETE FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'hd:%'",owner).run();
+    text=h?'Українська доріжка від '+h+'p · увімкніть також у Sync':'Сповіщення UA вимкнено';
+  }else if(/^\/weekly (on|off)$/.test(cmd)){
+    await prefs(sql,owner);
+    await sql('UPDATE sync_options SET weekly=? WHERE owner=?',cmd.endsWith(' on')?1:0,owner).run();
+    text='Щотижнева копія · '+cmd.split(' ')[1];
+  }else if(/^\/source(?: (kb|tmdb|both))?$/.test(cmd)){
     const mode=cmd.split(' ')[1];
     if(mode==='tmdb'&&!env.TMDB_TOKEN)text='Для TMDB додайте TMDB_TOKEN у секрети Worker.';
     else{
@@ -21,6 +103,7 @@ async function webhook(msg,env,sql){
   }else if(cmd==='/alerts_on'||cmd==='/alerts_off'){
     const on=cmd==='/alerts_on';
     await sql('INSERT OR REPLACE INTO alert_settings VALUES(?,?,?,0)',owner,on?1:0,Date.now()).run();
+    if(!on)await sql("DELETE FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'ep:%'",owner).run();
     text=on?'Сповіщення увімкнено. Перший обхід запам’ятає поточні серії.':'Сповіщення вимкнено';
   }else if(cmd==='/pair'){
     const code=String(crypto.getRandomValues(new BigUint64Array(1))[0]%1000000000000n).padStart(12,'0');
@@ -28,11 +111,8 @@ async function webhook(msg,env,sql){
     text='Код Sync на 5 хвилин: '+code+'\nВведіть лише у своєму плагіні Sync. Нікому не передавайте код.';
   }else if(cmd==='/backup'){
     const id=Date.now();
-    const [saved]=await env.DB.batch([
-      sql("INSERT INTO snapshots SELECT owner,?,k,body FROM records WHERE owner=? AND COALESCE(json_extract(body,'$.deleted'),0)=0",id,owner),
-      sql('DELETE FROM snapshots WHERE owner=? AND created NOT IN (SELECT DISTINCT created FROM snapshots WHERE owner=? ORDER BY created DESC LIMIT 5)',owner,owner)
-    ]);
-    text=saved.meta.changes?'Копія '+id+' · записів '+saved.meta.changes:'Немає активних записів';
+    const n=await backup(sql,env,owner,id,false);
+    text=n?'Копія '+id+' · записів '+n:'Немає активних записів';
   }else if(cmd==='/backups'){
     const {results}=await sql('SELECT created,COUNT(*) AS n FROM snapshots WHERE owner=? GROUP BY created ORDER BY created DESC',owner).all();
     text=results.map(r=>new Date(r.created).toISOString()+' · '+r.n+' записів · /restore '+r.created).join('\n')||'Копій немає';
@@ -54,6 +134,7 @@ async function webhook(msg,env,sql){
 }
 function valid(r){
   if(!r || typeof r.key!=='string'||r.key.length>240||!Number.isSafeInteger(r.updated)||r.updated<1||r.updated>Date.now()+300000)return false;
+  if(/^s:[a-f0-9]{16}:[0-9]{8}$/.test(r.key))return Number.isSafeInteger(r.seconds)&&r.seconds>=0&&r.seconds<=100000;
   if(/^t:-?\d{1,20}$/.test(r.key))return [r.time,r.duration,r.percent].every(x=>Number.isFinite(x)&&x>=0)
     &&r.time<=r.duration&&r.percent<=100&&r.duration<1e8;
   if(r.deleted!==undefined&&typeof r.deleted!=='boolean')return false;
@@ -120,7 +201,7 @@ async function releases(env){
   }
   const ids=[...shows.keys()].filter(id=>shows.get(id)).sort((a,b)=>a-b);
   if(!ids.length)return;
-  const start=prefs.offset_n%ids.length,limit=Math.min(mode==='tmdb'?12:5,ids.length);
+  const start=prefs.offset_n%ids.length,limit=Math.min(mode==='tmdb'?10:4,ids.length);
   const today=new Date().toISOString().slice(0,10);
   for(let i=0;i<limit;i++){
     const id=ids[(start+i)%ids.length];
@@ -142,9 +223,7 @@ async function releases(env){
       }
       if(prev&&Date.parse(ep.air_date)>=prefs.since_ms-86400000){
         const text='📺 '+(show.name||shows.get(id).name)+' · '+code+'\n'+(ep.name||'Нова серія')+' · '+ep.air_date+' · '+show.provider;
-        const sent=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendMessage',{
-          method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:owner,text})});
-        if(!sent.ok)continue;
+        await sql('INSERT OR IGNORE INTO notify_queue(owner,k,message) VALUES(?,?,?)',owner,'ep:'+id+':'+code,text).run();
       }
       await sql('INSERT OR REPLACE INTO alerts VALUES(?,?,?)',owner,id,code).run();
     }catch{console.warn('Release check failed',id);}
@@ -152,12 +231,12 @@ async function releases(env){
   await sql('UPDATE alert_settings SET offset_n=? WHERE owner=?',(start+limit)%ids.length,owner).run();
 }
 export default {
-  async scheduled(event,env){await releases(env);},
+  async scheduled(event,env){await tick(env,event.scheduledTime||Date.now());},
   async fetch(req,env){
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.3'});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4'});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){
@@ -183,10 +262,12 @@ export default {
       return reply({ok:true});
     }
     if(path!=='/sync')return reply({},404);
-    const {items,cursor,version}=await req.json();
+    const {items,cursor,version,audio}=await req.json();
     if(version!=='1.1')return reply({},426);
     if(!Number.isSafeInteger(cursor)||cursor<0||!Array.isArray(items)||items.length>30||
       items.some(r=>!valid(r)||JSON.stringify(r).length>6000))return reply({},400);
+    const audioEnabled=audio?.length?(await prefs(sql,dev.owner)).hd:0;
+    if(audioEnabled)await hdQueue(sql,dev.owner,audioEnabled,audio);
     // Only newer snapshots replace a row. REPLACE allocates a new feed sequence.
     if(items.length)await env.DB.batch(items.map(r=>sql(
       'INSERT OR REPLACE INTO records(owner,k,stamp,body) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE owner=? AND k=? AND stamp>=?)',
@@ -200,6 +281,6 @@ export default {
     }
     const {results}=await sql('SELECT seq,body FROM records WHERE owner=? AND seq>? ORDER BY seq LIMIT 31',dev.owner,cursor).all();
     const page=results.slice(0,30);
-    return reply({version:"1.1",winners,items:page.map(r=>JSON.parse(r.body)),cursor:page.length?page[page.length-1].seq:cursor,more:results.length>30});
+    return reply({version:"1.1",release:"1.4",winners,items:page.map(r=>JSON.parse(r.body)),cursor:page.length?page[page.length-1].seq:cursor,more:results.length>30});
   }catch{return reply({},500);}
 }};
