@@ -1,0 +1,8 @@
+name = "lampa-sync"
+main = "worker.mjs"
+compatibility_date = "2025-06-01"
+workers_dev = true
+[[d1_databases]]
+binding = "DB"
+database_name = "lampa-sync"
+database_id = "DB_UUID"
