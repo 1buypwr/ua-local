@@ -1,4 +1,4 @@
-// Sync 1.1 — Lampa / Siaivo
+// Sync 1.1.1 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -125,10 +125,16 @@
     if(scheduled)return;
     scheduled=setTimeout(function(){scheduled=null;sync(false);},1500);
   }
+  var lastPosition=Object.create(null);
   function enqueue(r){
     if(applying||!r||!allowed(r.key))return;
     var k=profile(),d=read(k);if(!d)return;
-    if(r.key.indexOf('t:')!==0){
+    if(r.key.indexOf('t:')===0){
+      // Some cores round all updates of an episode to the same minute.
+      var id=k+':'+r.key,previous=Math.max(lastPosition[id]||0,d.pending[r.key]&&d.pending[r.key].updated||0);
+      r.updated=Math.max(previous+1,Date.now(),r.updated);
+      lastPosition[id]=r.updated;
+    }else{
       var old=d.pending[r.key]||d.meta[r.key];
       if(old&&r.updated<=old.updated)r.updated=old.updated+1;
       r.added=old&&!old.deleted?old.added||0:r.updated;
@@ -227,7 +233,7 @@
       }catch(e){note(e.message);}
     });
   }
-  A.addComponent({component:'sync_d1',name:'Sync 1.1',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h13V2l6 5-6 5V9H3zm18 10H8v-3l-6 5 6 5v-3h13z"/></svg>'});
+  A.addComponent({component:'sync_d1',name:'Sync 1.1.1',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h13V2l6 5-6 5V9H3zm18 10H8v-3l-6 5 6 5v-3h13z"/></svg>'});
   function param(key,name,type,fn,description){
     A.addParam({component:'sync_d1',param:{name:'sync_'+key,type:type,default:type==='trigger'?true:'',values:''},
       field:{name:name,description:description||''},onChange:fn||function(){}});
