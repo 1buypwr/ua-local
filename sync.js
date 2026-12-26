@@ -885,7 +885,7 @@
       }catch(e){note(e.message);}
     });
   }
-  A.addComponent({component:'sync_d1',name:'Sync 1.4',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h13V2l6 5-6 5V9H3zm18 10H8v-3l-6 5 6 5v-3h13z"/></svg>'});
+  A.addComponent({component:'sync_d1',name:'Sync',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5h13V2l6 5-6 5V9H3zm18 10H8v-3l-6 5 6 5v-3h13z"/></svg>'});
   function param(key,name,type,fn,description){
     A.addParam({component:'sync_d1',param:{name:'sync_'+key,type:type,default:type==='trigger'?true:'',values:''},
       field:{name:name,description:description||''},onChange:fn||function(){}});
