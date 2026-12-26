@@ -1,5 +1,7 @@
 # Sync 1.4 для Lampa та Siaivo
 
+[Worker 1.6 · KinoTron, Eneyida й AnimeUA](UPDATE-1.6.md)
+
 [Worker 1.5 · фоновий моніторинг UA, оновлення D1 і Cron](UPDATE-1.5.md)
 
 [Оновлення до Sync 1.4 через Cloudflare Dashboard, міграція D1, Cron і команди Telegram](UPDATE-1.4.md)
