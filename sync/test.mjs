@@ -93,6 +93,31 @@ try{
   assert((await tg('/restore '+copy)).includes('Відновлено'));
   await b.refresh();
   assert.deepEqual(b.full.book,[12,55]);assert.deepEqual(b.full.like,[12]);
+  assert((await tg('/source tmdb')).includes('TMDB_TOKEN'));
+  env.TMDB_TOKEN='fake';
+  assert((await tg('/source both')).includes('Кінобаза + TMDB'));
+  await tg('/alerts_on');
+  const record={key:'f:look:tmdb:tv:100',updated:Date.now(),card:{id:100,name:'Demo',slug:'demo'}};
+  assert.equal((await call(b,[record])).status,200);
+  const telegram=global.fetch;
+  let tm=0,kb=0,episode=1;
+  global.fetch=async (url,opts)=>{
+    if(url.includes('api.telegram.org'))return telegram(url,opts);
+    if(url.includes('api.themoviedb.org')){
+      tm++;
+      return Response.json({name:'Demo',last_episode_to_air:{season_number:1,episode_number:episode,air_date:new Date().toISOString().slice(0,10)}});
+    }
+    assert(url.includes('kinobaza.com.ua'));kb++;
+    return Response.json(url.includes('episodes?')?{data:[{episode,season:1,title:'Назва',release_date:Math.floor(Date.now()/86400000)*86400}]}:
+      {id:10,name_uk:'Тест',themoviedb_id:100,number_of_seasons:1,number_of_episodes:12,slug:'demo'});
+  };
+  message='';await worker.scheduled({},env);assert.equal(message,'');
+  episode++;await worker.scheduled({},env);assert(message.includes('S01E02')&&message.includes('Кінобаза + TMDB'));
+  message='';await worker.scheduled({},env);assert.equal(message,'');
+  await tg('/source kb');tm=0;episode++;await worker.scheduled({},env);assert.equal(tm,0);assert(message.includes('S01E03'));
+  await tg('/source tmdb');kb=0;episode++;await worker.scheduled({},env);assert.equal(kb,0);assert(message.includes('S01E04'));
+  await tg('/alerts_off');tm=0;await worker.scheduled({},env);assert.equal(tm,0);
+  global.fetch=telegram;
   await tg('/revoke '+a.state().id);
   assert.equal((await call(a,[])).status,401);
   assert.equal((await call(b,[])).status,200);

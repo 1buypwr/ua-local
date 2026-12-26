@@ -6,3 +6,6 @@ workers_dev = true
 binding = "DB"
 database_name = "lampa-sync"
 database_id = "DB_UUID"
+
+[triggers]
+crons = ["17 * * * *"]

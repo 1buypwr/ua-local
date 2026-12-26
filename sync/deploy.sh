@@ -13,6 +13,9 @@ if [[ ! -f wrangler.toml ]]; then
   [[ $db =~ ^[a-fA-F0-9-]{36}$ ]] || exit 1
   sed "s/DB_UUID/$db/" wrangler.example.toml >wrangler.toml
 fi
+if ! grep -q '^\[triggers\]' wrangler.toml; then
+  printf '\n[triggers]\ncrons = ["17 * * * *"]\n' >>wrangler.toml
+fi
 wr d1 execute lampa-sync --remote --file=schema.sql --yes
 read -rp 'Ваш числовий Telegram ID: ' owner
 [[ $owner =~ ^[0-9]+$ ]] || exit 1
