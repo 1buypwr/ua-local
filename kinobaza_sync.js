@@ -1,4 +1,4 @@
-// Кінобаза Direct Sync 3.0 • обмін через акаунт Кінобази
+// Кінобаза Direct Sync 3.1 • обмін через акаунт Кінобази
 (function(L){
   'use strict';
   function init(){

@@ -1,4 +1,4 @@
-// Кінобаза Direct 3.0 • Lampa NextGen
+// Кінобаза Direct 3.1 • Lampa NextGen
 (function (L) {
   'use strict';
   if (window.KBDirect) return;
@@ -238,11 +238,45 @@
           total_pages:Math.ceil((json.total || json.data.length)/(json.per_page || 30)) || 1});
       },fail || function(){done({results:[]});});
     }
-    function feed(p,done,fail){
+    function addRows(screen,p,parts){
+      if(!L.ContentRows || typeof L.ContentRows.call!=='function') return parts;
+      var params=Object.assign({},p), mixed=parts.slice(), seen=Object.create(null);
+      // Siaivo skips genre filters. Watches also understands dedicated animation screens.
+      if(screen==='category' && String(p.genres)==='16' && /^(movie|tv)$/.test(p.url)){
+        params.url='mult'+p.url;
+        delete params.genres;
+      }
+      try { L.ContentRows.call(screen,params,mixed); }
+      catch(e){console.warn('Кінобаза Direct · ContentRows',e);return parts;}
+      return mixed.map(function(task){
+        if(parts.indexOf(task)>=0) return task;
+        return function(next){
+          var finished=false;
+          function deliver(row){
+            if(finished) return;
+            finished=true;
+            if(row && row.watches && Array.isArray(row.results)){
+              var key=row.url || row.watches_title || row.title;
+              if(key && seen[key]) return next(null);
+              if(key && row.results.length) seen[key]=true;
+              // Keep the line provider for pagination, but open its cards through TMDB.
+              row=Object.assign({},row,{results:row.results.map(function(card){
+                return Object.assign({},card,{source:'tmdb'});
+              })});
+            }
+            next(row);
+          }
+          try { if(typeof task==='function') task(deliver); else deliver(task); }
+          catch(e){if(finished) throw e;deliver(null);}
+        };
+      });
+    }
+    function feed(screen,p,done,fail){
       var genre=parseInt(p.genres,10);
-      var parts=rows(p.url==='tv'?2:p.url==='movie'?1:0,genre===16?12:genre).map(function(row){
+      var parts=rows(/^(mult)?tv$/.test(p.url)?2:/^(mult)?movie$/.test(p.url)?1:0,genre===16 || /^mult(movie|tv)$/.test(p.url)?12:genre).map(function(row){
         return function(next){list(row,function(data){next(Object.assign(data,row));},function(){next(null);});};
       });
+      parts=addRows(screen,p,parts);
       function next(ok,empty){L.Api.partNext(parts,3,ok,empty || function(){ok([]);});}
       next(done,fail);
       return next;
@@ -300,7 +334,7 @@
         }).filter(function(section){return section.results.length;}));
       },function(){done([]);});
     }
-    L.Api.sources[source]={titleCard:titleCard,main:feed,category:feed,list:list,full:full,seasons:seasons,person:tmdb.person,
+    L.Api.sources[source]={titleCard:titleCard,main:feed.bind(null,'main'),category:feed.bind(null,'category'),list:list,full:full,seasons:seasons,person:tmdb.person,
       clear:function(){},search:find,menu:function(p,done){done(genres.map(function(title,i){return {title:title,id:i+1};}));},
       menuCategory:function(p,done){done(rows(p.action==='tv'?2:1));},
       discovery:function(){return {title:'Кінобаза',params:{save:true},search:find,onCancel:function(){},
@@ -321,12 +355,12 @@
       }});
     });
   }
-  A.addComponent({component:'kb_direct',name:'Кінобаза Direct',before:'interface',
+  A.addComponent({component:'kb_direct',name:'Кінобаза Direct 3.1',before:'interface',
     icon:'<svg viewBox="0 0 32 32"><path fill="currentColor" d="M3 4h26v24H3zM12 9v14l11-7z" fill-rule="evenodd"/></svg>'});
   installSource();
   button('login','Увійти','Прямий вхід до Кінобази. Токен зберігається на пристрої.',login);
   button('logout','Вийти','Видалити локальний токен профілю',function(){S.set(profile(),{});notify('Вихід виконано');});
-  window.KBDirect = {version:'3.0',library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
+  window.KBDirect = {version:'3.1',library:library,details:details,button:button,resolve:resolve,mark:mark,tv:tv,notify:notify,
     owner:function(){var s=session();return s.token ? profile()+'_'+s.id : ''; }};
   window.dispatchEvent(new Event('kbd-ready'));
 })(Lampa);
