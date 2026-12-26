@@ -56,6 +56,7 @@ try{
   const a=await device();
   a.events.add({where:'book',card:{id:12,title:'Demo',url:'private'}});
   a.events.add({where:'history',card:{id:13}});
+  a.events.update({data:{hash:'987',road:{time:0,duration:0,percent:100,season:2,episode:3,card:'tv_12'}}});
   a.events.start({timeline:{hash:'123',time:5077,duration:11000,percent:46,season:3,episode:7,card:'tv:12'}});
   a.events.timeupdate({current:5077,duration:11000});
   a.events.pause();
@@ -63,6 +64,10 @@ try{
   const b=await device();
   assert.equal(b.times[123].time,5077);
   assert.equal(b.times[123].episode,7);
+  assert.equal(b.times[987].percent,100);
+  a.events.update({data:{hash:'987',road:{time:0,duration:0,percent:0,season:2,episode:3,card:'tv_12'}}});
+  await a.refresh();await b.refresh();
+  assert.equal(b.times[987].percent,0);
   assert.deepEqual(b.marks,[['book',12],['history',13]]);
   const call=(d,items)=>post('sync',{version:'1.1',cursor:0,items},{Authorization:'Bearer '+d.state().token});
   const page=await (await call(a,[{key:'t:123',time:4,duration:20,percent:20,updated:1}])).json();
