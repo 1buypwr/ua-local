@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+// Exercise the actual card adapter and Sync menus without contacting Hikka or a paired device.
+const read=file=>readFileSync('../'+file,'utf8');
+const plugin=read('hikka-ua.js');
+const adapt=vm.runInNewContext("var source='hikka_ua';"+plugin.slice(plugin.indexOf('  function str('),plugin.indexOf('  function decode('))+'card');
+const base={media_type:'tv',status:'finished',title_ua:'Тільки я візьму новий рівень'};
+const one=adapt({...base,slug:'ore-dake-level-up-na-ken-201d6c',mal_id:52299,title_en:'Solo Leveling',episodes_total:12});
+const two=adapt({...base,slug:'ore-dake-level-up-na-ken-season-2-arise-from-the-shadow-0f969d',mal_id:58567,
+  title_en:'Solo Leveling Season 2: Arise from the Shadow',episodes_total:13});
+const flags={},times=new Map(),storage=new Map();
+let menu,stamp=0;
+const env={
+  L:{Utils:{hash:str=>str},Controller:{enabled:()=>({name:'full_start'}),toggle(){}},Select:{show:m=>menu=m}},
+  F:{check:c=>({...flags[c.id]}),add:(tag,c)=>(flags[c.id]??={})[tag]=true,remove:(tag,c)=>delete flags[c.id][tag]},
+  T:{link:(c,s,n)=>({card:c.id,season:s,episode:n}),view:h=>times.get(h),update:t=>times.set(t.hash,{...t,updated:++stamp})},
+  S:{get:(k,v)=>storage.get(k)??v,set:(k,v)=>storage.set(k,v)},
+  document:{body:{contains:()=>true}},profile:()=>1,read:()=>null,note(){},setting:()=>true,
+  posterChecks:new Map(),refreshPosters(){}
+};
+const src=read('sync.js');
+const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+vm.runInNewContext(slice('  var states=','  function statsId(')+slice('  var undoEntry','  function skipWatched(')+
+  slice('  function onlySeason(','  function audioMenu(')+slice('  function cardMenu(','  function requestEpisodes('),env);
+function open(c){env.cardMenu({c,button:[{}]});}
+function select(title){
+  const item=menu.items.find(it=>it.title===title);
+  assert.ok(item,title+' missing in '+menu.items.map(i=>i.title));
+  menu.onSelect(item);
+}
+function toggle(c,title){
+  open(c);select('Позначити сезон…');select(title);select('Підтвердити');
+}
+open(two);
+assert.equal(menu.items[0].title,'✓ Позначити S02E01');
+assert(!menu.items.some(i=>i.title==='Весь серіал переглянуто'));
+toggle(two,'Сезон 2');
+assert.equal(env.summary(two).count,13);
+assert.equal(env.status(two),'viewed');
+assert.equal(env.summary(one).count,0);
+assert.equal(env.status(one),'');
+toggle(one,'Сезон 1');
+toggle(two,'✓ Сезон 2');
+assert.equal(env.summary(one).count,12);
+assert.equal(env.status(one),'viewed');
+assert.equal(env.summary(two).count,0);
+assert.equal(env.status(two),'');
+open(two);select('↩ Скасувати останню зміну');
+assert.equal(env.summary(two).count,13);
+assert.equal(env.status(two),'viewed');
+open(two);select('Позначити серію…');select('✓ Сезон 2');select('✓ Серія 1');
+assert.equal(menu.title,'Скинути S02E01?');
+select('Підтвердити');
+assert.equal(env.status(two),'look');
+assert.equal(env.summary(two).count,12);
+assert.equal(env.summary(one).count,12);
+env.T.update({hash:'21'+two.original_name,percent:100});
+assert.equal(env.summary(two).count,13);
+assert.equal(env.summary({...two,seasons:undefined,episodes_released:4}).all.length,4);
+assert.equal(env.summary({...two,episodes_released:0}).all.length,0);
+const shared={...two,original_name:one.original_name,original_title:one.original_title};
+assert.equal(env.summary(shared).count,0);
+assert.equal(env.displaySeason({...two,source:'tmdb'},1),1);
+assert.equal(env.displaySeason({...two,number_of_seasons:2},1),1);
+assert.equal(env.seasonHint('Sakamoto Days Part 2'),0);
+assert.equal(env.seasonHint('show-2nd-season-513abc'),2);
+assert.equal(env.seasonHint('Аніме (3 сезон)'),3);
+console.log('OK Solo Leveling: independent marks, status, undo, player numbering and aired limits');

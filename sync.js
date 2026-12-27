@@ -264,12 +264,38 @@
     },0);
   }
   function code(s,n){return 'S'+(s<10?'0':'')+s+'E'+(n<10?'0':'')+n;}
+  // Hikka numbers episodes locally within each release. Never infer a season from a year, part or cour.
+  function seasonHint(value){
+    var text=String(value||'').replace(/[_-]+/g,' ');
+    var m=text.match(/(?:^|[\s:.(])(?:season|сезон|s)\s*0*([1-9]\d?)(?![\da-zа-яіїєґ])/i)||
+      text.match(/(?:^|[\s:.(])0*([1-9]\d?)(?:st|nd|rd|th|\s*й)?\s+(?:season|сезон)(?![a-zа-яіїєґ])/i);
+    return m?+m[1]:0;
+  }
+  function hikkaPart(c){
+    return c.source==='hikka_ua'&&series(c)&&!(+c.number_of_seasons>1)&&!(c.seasons&&c.seasons.length>1);
+  }
+  function displaySeason(c,s){
+    if(+s!==1||!hikkaPart(c))return s;
+    return seasonHint(c.original_name)||seasonHint(c.original_title)||seasonHint(c.name)||seasonHint(c.title)||
+      seasonHint(c.slug||String(c.id).replace(/^hua_/,''))||s;
+  }
   function point(c,s,n){
     var name=c.original_name||c.original_title||c.name||c.title||String(c.id);
-    var hash=L.Utils.hash(s?[s,s>10?':':'',n,name].join(''):name);
-    var link=T.link?T.link(c,s,n):null;
-    var t=T.view(hash,link)||{};
-    return {s:s,n:n,hash:hash,link:link,t:t,done:+t.percent>=threshold()};
+    function readPoint(season){
+      var hash=L.Utils.hash(season?[season,season>10?':':'',n,name].join(''):name);
+      var link=T.link?T.link(c,season,n):null;
+      var t=T.view(hash,link)||{};
+      return {s:s,n:n,hash:hash,link:link,t:t,done:+t.percent>=threshold()};
+    }
+    var actual=displaySeason(c,s);
+    if(actual===s)return readPoint(s);
+    // Without a season in the hash title, local S01 can belong to another card.
+    var numbered=readPoint(actual);
+    if(seasonHint(name)!==actual)return numbered;
+    // Hikka UA 1.0 and players using absolute season numbers can coexist.
+    var local=readPoint(s);
+    var a=+numbered.t.updated||0,b=+local.t.updated||0;
+    return a>b||a===b&&(+numbered.t.percent||0)>(+local.t.percent||0)?numbered:local;
   }
   function seasons(c){
     var rows=Array.isArray(c.seasons)?c.seasons.slice():[];
@@ -286,6 +312,7 @@
       if(last&&last.season_number>0)list=list.filter(function(n){
         return s<last.season_number||s===+last.season_number&&n<=last.episode_number;
       });
+      if(c.source==='hikka_ua'&&c.episodes_released!=null)list=list.filter(function(n){return n<=+c.episodes_released;});
       return {s:s,episodes:list.map(function(n){return point(c,s,n);})};
     });
   }
@@ -323,7 +350,7 @@
     var h=height>=2160?2160:height>=1080?1080:720;
     d.audio=d.audio||{};d.reported=d.reported||{};
     if(d.reported[key]>=h||d.audio[key]&&d.audio[key].height>=h)return;
-    d.audio[key]={key:key,title:(c.name||c.title||String(c.id))+(s&&n?' · '+code(s,n):''),language:'uk',height:h};
+    d.audio[key]={key:key,title:(c.name||c.title||String(c.id))+(s&&n?' · '+code(displaySeason(c,s),n):''),language:'uk',height:h};
     save(k,d);later();
   }
   function inspectAudio(){
@@ -418,7 +445,7 @@
           var show=Object.assign({},c,data,{id:c.id});
           reconcileFinished(show,summary(show));
         }
-        if(c.seasons&&c.seasons.length)check(c);
+        if((c.seasons&&c.seasons.length)||(c.source==='hikka_ua'&&+c.number_of_episodes))check(c);
         else if(id>0&&S.get('sync_news_source','both')!=='kb')tvInfo(id,true).then(check);
         else if(c.slug&&c.kinobaza_id){
           posterQueue=posterQueue.then(function(){
@@ -732,7 +759,7 @@
         return !point(item.c,ep.s,ep.n).done;
       }).sort(function(a,b){return cache[b.id].air-cache[a.id].air;}).slice(0,20).map(function(item){
         var ep=cache[item.id];
-        return Object.assign({},item.c,{name:ep.name||item.c.name,slug:ep.slug||item.c.slug,kinobaza_id:ep.kb||item.c.kinobaza_id,promo:code(ep.s,ep.n)+' · '+ep.provider});
+        return Object.assign({},item.c,{name:ep.name||item.c.name,slug:ep.slug||item.c.slug,kinobaza_id:ep.kb||item.c.kinobaza_id,promo:code(displaySeason(item.c,ep.s),ep.n)+' · '+ep.provider});
       });
       done(results.length?{title:'Нові серії моїх серіалів',results:results}:undefined);
     }
@@ -863,6 +890,7 @@
     if(!p||p.key!==cardKey(p.c)||p.finished||!(e.duration>0&&e.current>0))return;
     if(playing&&(playing.stop_recording||playing.waiting_for_user))return;
     var tv=series(p.c);
+    if(hikkaPart(p.c)&&p.s>1&&p.s!==displaySeason(p.c,1))return;
     if(!p.started){
       p.started=true;
       if(setting('resume')&&setting('history')&&!F.check(p.c).history)F.add('history',p.c);
@@ -898,14 +926,14 @@
       var options=[{title:'Стежити за всією карткою',run:function(){saveRule();}}];
       seasons(c).forEach(function(r){
         if(!r.episodes.length)return;
-        options.push({title:'Сезон '+r.s+'…',run:function(){
+        options.push({title:'Сезон '+displaySeason(c,r.s)+'…',run:function(){
           menu('Озвучка · дані програвача або JSON',[{title:'Усі серії сезону',run:function(){saveRule(r.s);}}].concat(
-            r.episodes.map(function(p){return {title:code(p.s,p.n),run:function(){saveRule(p.s,p.n);}};})),main);
+            r.episodes.map(function(p){return {title:code(displaySeason(c,p.s),p.n),run:function(){saveRule(p.s,p.n);}};})),main);
         }});
       });
       options.push({title:'Не стежити',run:function(){saveRule(0,0,true);}},
         {title:'За статусом картки',run:function(){saveRule(0,0,false,true);}});
-      var mode=!current||current.deleted?'За статусом':current.off?'Вимкнено':current.s?'S'+current.s+(current.n?'E'+current.n:''):'Уся картка';
+      var mode=!current||current.deleted?'За статусом':current.off?'Вимкнено':current.s?'S'+displaySeason(c,current.s)+(current.n?'E'+current.n:''):'Уся картка';
       menu('Озвучка · '+mode,options,back);
     }
     main();
@@ -948,13 +976,13 @@
       var rows=summary(c).rows.filter(function(r){return r.episodes.length;});
       if(!rows.length){note('Немає даних про доступні серії');return main();}
       choose(episodes?'Серії · виберіть сезон':'Позначити окремий сезон',rows.map(function(row){
-        var list=row.episodes,n=list.filter(function(p){return p.done;}).length;
-        return opt((n===list.length?'✓ ':'')+'Сезон '+row.s,function(){
+        var number=displaySeason(c,row.s),list=row.episodes,n=list.filter(function(p){return p.done;}).length;
+        return opt((n===list.length?'✓ ':'')+'Сезон '+number,function(){
           function again(){pickSeason(episodes);}
-          if(!episodes)return confirm((n===list.length?'Зняти позначку · ':'Переглянуто · ')+'сезон '+row.s+'?',list,n!==list.length,onlySeason(c,row),again);
-          choose('Сезон '+row.s,list.map(function(p){
+          if(!episodes)return confirm((n===list.length?'Зняти позначку · ':'Переглянуто · ')+'сезон '+number+'?',list,n!==list.length,onlySeason(c,row),again);
+          choose('Сезон '+number,list.map(function(p){
             return opt((p.done?'✓ ':'')+'Серія '+p.n,function(){
-              if(p.done)return confirm('Скинути '+code(p.s,p.n)+'?',[p],false,false,again);
+              if(p.done)return confirm('Скинути '+code(number,p.n)+'?',[p],false,false,again);
               mark(c,[p],true,false);back();
             },p.done?'Переглянуто':p.t.percent?Math.round(p.t.percent)+'%':'');
           }),again);
@@ -964,10 +992,10 @@
     function main(){
       var items=[],info=summary(c);
       if(series(c)){
-        if(info.next)items.push(opt('✓ Позначити '+code(info.next.s,info.next.n),function(){mark(c,[info.next],true,false);back();},'Наступна непереглянута серія'));
+        if(info.next)items.push(opt('✓ Позначити '+code(displaySeason(c,info.next.s),info.next.n),function(){mark(c,[info.next],true,false);back();},'Наступна непереглянута серія'));
         if(info.all.length){
           items.push(opt('Позначити серію…',function(){pickSeason(true);}),opt('Позначити сезон…',function(){pickSeason(false);}));
-          items.push(opt('Весь серіал переглянуто',function(){confirm('Позначити всі доступні серії?',info.all,true,true,main);},info.count+' з '+info.all.length+' серій'));
+          if(!hikkaPart(c))items.push(opt('Весь серіал переглянуто',function(){confirm('Позначити всі доступні серії?',info.all,true,true,main);},info.count+' з '+info.all.length+' серій'));
         }else items.push(opt('Повторити завантаження серій',function(){back();ctx.open(false);},'Немає даних про серії, що вже вийшли'));
       }
       var active=status(c);
@@ -1088,6 +1116,7 @@
       var parts=[(active?'✓  ':'◐  ')+name],key=cardKey(c);
       var date=+S.get(key+'_date',0);
       if(series(c)){
+        if(hikkaPart(c))parts.push('Сезон '+displaySeason(c,info.rows.length?info.rows[0].s:1));
         var total=info.all.length||+c.number_of_episodes;
         if(info.all.length)parts.push(info.count+' з '+total+' серій');
         else if(total)parts.push('Серій: '+total);
