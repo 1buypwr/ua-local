@@ -175,6 +175,18 @@ try{
   await run(21);
   assert.equal(await DB.prepare("SELECT k FROM audio_monitor WHERE k='tv:100'").first(),null);
   assert.equal(await DB.prepare("SELECT k FROM notify_queue WHERE k='hd:tv:100:1:1'").first(),null);
+  const manual={key:'a:tv:888',card:{id:888,name:'Season test'},s:2,n:3,updated:Date.now()};
+  assert.equal((await call(b,[manual,{key:'a:tags',tags:[],updated:Date.now()}])).status,200);
+  assert.match(await tg('/watchlist'),/Season test · S2E3/);
+  assert.doesNotMatch(await tg('/watchlist'),/Тест/);
+  assert.match(await tg('/scan'),/перевірено 0/);
+  await post('sync',{version:'1.1',cursor:0,items:[],audio:[2,3].map(n=>({key:'tv:888:2:'+n,title:'Ep '+n,language:'uk',height:1080}))},{Authorization:'Bearer '+b.state().token});
+  const matched=await DB.prepare("SELECT k FROM notify_queue WHERE k LIKE 'hd:tv:888:%'").all();
+  assert.deepEqual(matched.results.map(r=>r.k),['hd:tv:888:2:3']);
+  await call(b,[{...manual,s:0,n:0,updated:manual.updated+1}]);
+  assert.match(await tg('/scan'),/перевірено 1/);
+  await call(b,[{...manual,off:true,updated:manual.updated+2}]);
+  assert.doesNotMatch(await tg('/watchlist'),/Season test/);
   await tg('/ua off');const n=requests;await run(20);assert.equal(requests,n);
   const stat={key:'s:abcd1234abcd1234:20261221',seconds:160,updated:Date.now()};
   await call(a,[stat]);await call(a,[stat]);

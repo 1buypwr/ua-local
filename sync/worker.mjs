@@ -22,12 +22,33 @@ async function backup(sql,env,owner,id,auto){
   if(auto)ops.push(sql('UPDATE sync_options SET last_backup=? WHERE owner=? AND EXISTS(SELECT 1 FROM snapshots WHERE owner=? AND created=?)',id,owner,owner,id));
   return (await env.DB.batch(ops))[0].meta.changes;
 }
-async function viewedSeries(sql,owner){
-  const {results}=await sql("SELECT body FROM records WHERE owner=? AND k LIKE 'f:viewed:%:tv:%' AND COALESCE(json_extract(body,'$.deleted'),0)=0",owner).all();
-  return new Set(results.map(({body})=>{
-    const c=JSON.parse(body).card;
-    return 'tv:'+(c.themoviedb_id||c.id);
-  }));
+const audioTags=['look','scheduled','continued','wath','book','like'];
+async function audioRules(sql,owner){
+  const {results}=await sql("SELECT k,body FROM records WHERE owner=? AND (k LIKE 'f:%' OR k LIKE 'a:%') AND COALESCE(json_extract(body,'$.deleted'),0)=0 ORDER BY stamp DESC",owner).all();
+  let tags=audioTags;
+  const rows=new Map(),list=new Map(),excluded=new Set();
+  for(const r of results){
+    const x=JSON.parse(r.body),c=x.card;
+    if(r.k==='a:tags'){tags=x.tags;continue;}
+    const manual=r.k.startsWith('a:'),[,tag,,type]=r.k.split(':');
+    if(!manual&&(tag==='history'||!['movie','tv'].includes(type)))continue;
+    const k=manual?r.k.slice(2):type+':'+(c.themoviedb_id||c.id);
+    if(!rows.has(k))rows.set(k,{c,marks:[]});
+    const row=rows.get(k);
+    if(manual)row.manual=x;
+    else if(['like','book'].includes(tag))row.marks.push(tag);
+    else if(!row.status)row.status=tag;
+  }
+  for(const [k,row] of rows){
+    const m=row.manual;
+    if(['viewed','thrown'].includes(row.status)||m?.off||(!m&&!(row.status?tags.includes(row.status):row.marks.some(t=>tags.includes(t)))))excluded.add(k);
+    else list.set(k,m?.card||row.c);
+  }
+  function accepts(key){
+    const [type,id,s,n]=String(key).split(':'),k=type+':'+id,m=rows.get(k)?.manual;
+    return !excluded.has(k)&&(!m?.s||(+s===m.s&&(!m.n||+n===m.n)));
+  }
+  return {list,rows,accepts};
 }
 async function hdQueue(sql,owner,min,entries){
   if(!min||!Array.isArray(entries))return;
@@ -134,28 +155,24 @@ async function bestAudio(c,type){
   const fallback=values.some(x=>x.status==='rejected')?'error':values.find(x=>x.value==='unconfirmed')?.value||values[0].value;
   return {result:best||fallback,source:sources[heights.indexOf(best)]};
 }
-async function monitorAudio(sql,owner,min,now,excluded){
-  const {results}=await sql(`SELECT k,body FROM records WHERE owner=? AND k LIKE 'f:%'
-    AND COALESCE(json_extract(body,'$.deleted'),0)=0 ORDER BY stamp DESC`,owner).all();
+async function monitorAudio(sql,owner,min,now,rules,force=false){
+  const report={count:0,hits:0,errors:0};
   const previous=await sql('SELECT k,checked FROM audio_monitor WHERE owner=?',owner).all();
   const checked=new Map(previous.results.map(r=>[r.k,r.checked]));
-  const list=new Map();
-  for(const r of results){
-    const [,tag,,type]=r.k.split(':'),c=JSON.parse(r.body).card;
-    if(!['movie','tv'].includes(type)||!['book','like','look','scheduled','continued','wath','thrown','viewed'].includes(tag))continue;
-    const key=type+':'+(c.themoviedb_id||c.id);
-    if(!excluded.has(key)&&!list.has(key))list.set(key,tag==='thrown'||tag==='viewed'&&type==='movie'?null:c);
-  }
-  const batch=[...list].filter(([k,c])=>c&&now-(checked.get(k)||0)>=3600000)
+  const batch=[...rules.list].filter(([k])=>rules.accepts(k)&&(force||now-(checked.get(k)||0)>=3600000))
     .sort(([a],[b])=>(checked.get(a)||0)-(checked.get(b)||0)).slice(0,3);
   for(const [key,c] of batch){
     const {result,source}=await bestAudio(c,key.split(':')[0]);
+    report.count++;
+    if(result==='error')report.errors++;
     if(typeof result==='number'&&result>=min){
+      report.hits++;
       const title=String(c.title||c.name||c.original_title||c.original_name).slice(0,120);
       await hdQueue(sql,owner,min,[{key,title:title+'\nЗа даними '+source+' · картка '+(key.startsWith('tv:')?'серіалу':'фільму'),language:'uk',height:result}]);
     }
     await sql('INSERT OR REPLACE INTO audio_monitor(owner,k,checked,result) VALUES(?,?,?,?)',owner,key,now,String(result)).run();
   }
+  return report;
 }
 async function tick(env,now){
   const owner=env.OWNER_ID;
@@ -164,9 +181,9 @@ async function tick(env,now){
   const opt=await prefs(sql,owner);
   await sql('UPDATE sync_options SET last_run=? WHERE owner=?',now,owner).run();
   if(opt.weekly&&now-opt.last_backup>=604800000)await backup(sql,env,owner,now,true);
-  const excluded=opt.hd?await viewedSeries(sql,owner):new Set();
+  const rules=opt.hd?await audioRules(sql,owner):null;
   if(opt.hd){
-    try{await monitorAudio(sql,owner,opt.hd,now,excluded);}
+    try{await monitorAudio(sql,owner,opt.hd,now,rules);}
     catch{console.warn('UA monitor failed, check D1 schema');}
   }
   await releases(env);
@@ -175,15 +192,13 @@ async function tick(env,now){
       const res=await fetch(env.AUDIO_FEED_URL,{redirect:'error',signal:AbortSignal.timeout(8000)});
       if(res.ok){
         const feed=await res.json();
-        const {results}=await sql("SELECT body FROM records WHERE owner=? AND k LIKE 'f:%' AND COALESCE(json_extract(body,'$.deleted'),0)=0",owner).all();
-        const ids=new Set(results.map(r=>{const x=JSON.parse(r.body);return x.key.split(':')[3]+':'+(x.card.themoviedb_id||x.card.id);}));
-        await hdQueue(sql,owner,opt.hd,feed.filter(x=>x&&!excluded.has(String(x.key).split(':').slice(0,2).join(':'))&&ids.has(String(x.key).split(':').slice(0,2).join(':'))));
+        await hdQueue(sql,owner,opt.hd,feed.filter(x=>x&&rules.accepts(x.key)&&rules.list.has(String(x.key).split(':').slice(0,2).join(':'))));
       }
     }catch{console.warn('Audio feed unavailable');}
   }
-  if(excluded.size){
-    const pending=await sql("SELECT k FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'hd:tv:%'",owner).all();
-    const stale=pending.results.filter(r=>excluded.has(r.k.split(':').slice(1,3).join(':')));
+  if(rules){
+    const pending=await sql("SELECT k FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'hd:%'",owner).all();
+    const stale=pending.results.filter(r=>!rules.accepts(r.k.slice(3)));
     if(stale.length)await sql("DELETE FROM notify_queue WHERE owner=? AND sent=0 AND k IN (SELECT value FROM json_each(?))",owner,JSON.stringify(stale.map(r=>r.k))).run();
   }
   if(quiet(opt.quiet,now))return;
@@ -200,7 +215,26 @@ async function webhook(msg,env,sql){
   const owner=String(msg.chat.id);
   if(owner!==env.OWNER_ID)return;
   const cmd=(msg.text||'').trim();
-  let text='Sync • /status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
+  let text='Sync • /watchlist · /scan\n/status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
+  if(/^\/watchlist( \d{1,5})?$/.test(cmd)||cmd==='/scan'){
+    const rules=await audioRules(sql,owner),o=await prefs(sql,owner);
+    if(cmd==='/scan'){
+      if(!o.hd)text='Увімкніть моніторинг командою /ua 1080';
+      else{
+        const report=await monitorAudio(sql,owner,o.hd,Date.now(),rules,true);
+        text='Каталоги · перевірено '+report.count+' · збігів '+report.hits+' · помилок '+report.errors+
+          '\nСповіщення надсилає Cron з урахуванням тихих годин. Для сезонів і серій потрібні дані програвача або JSON.';
+      }
+    }else{
+      const page=Math.max(1,Number(cmd.split(' ')[1])||1),start=(page-1)*15;
+      text='Моніторинг UA · '+(o.hd||'вимкнено')+' · карток '+rules.list.size;
+      for(const [k,c] of [...rules.list].slice(start,start+15)){
+        const m=rules.rows.get(k).manual;
+        text+='\n'+(m?'🔔 ':'')+String(c.name||c.title||k).slice(0,100)+(m?.s?' · S'+m.s+(m.n?'E'+m.n:''):'');
+      }
+      if(start+15<rules.list.size)text+='\n/watchlist '+(page+1);
+    }
+  }else
   if(cmd==='/status'){
     const o=await prefs(sql,owner);
     text='Sync 1.6.1 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
@@ -280,6 +314,9 @@ function valid(r){
   if(/^t:-?\d{1,20}$/.test(r.key))return [r.time,r.duration,r.percent].every(x=>Number.isFinite(x)&&x>=0)
     &&r.time<=r.duration&&r.percent<=100&&r.duration<1e8;
   if(r.deleted!==undefined&&typeof r.deleted!=='boolean')return false;
+  if(r.key==='a:tags')return Array.isArray(r.tags)&&r.tags.length<=6&&r.tags.every(t=>audioTags.includes(t));
+  if(/^a:(movie|tv):[\w-]{1,80}$/.test(r.key))return !!r.card&&String(r.card.themoviedb_id||r.card.id)===r.key.split(':')[2]&&
+    [r.s,r.n].every(v=>Number.isInteger(v)&&v>=0&&v<=9999)&&(!r.n||!!r.s);
   if(/^g:[a-f0-9]{16}$/.test(r.key))return typeof r.name==='string'&&r.name.length>0&&r.name.length<=60&&!/[<>]/.test(r.name);
   if(/^u:[a-f0-9]{16}:/.test(r.key))return !!r.card&&/^[\w.-]{1,100}$/.test(r.card.id);
   return /^f:(history|like|book|wath|viewed|look|scheduled|continued|thrown):/.test(r.key)&&r.card&&/^[\w.-]{1,100}$/.test(r.card.id);
@@ -378,7 +415,7 @@ export default {
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1'});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1',audioRules:true});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){
@@ -414,8 +451,8 @@ export default {
       'INSERT OR REPLACE INTO records(owner,k,stamp,body) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE owner=? AND k=? AND stamp>=?)',
       dev.owner,r.key,r.updated,JSON.stringify(r),dev.owner,r.key,r.updated)));
     if(audioEnabled&&Array.isArray(audio)){
-      const excluded=await viewedSeries(sql,dev.owner);
-      await hdQueue(sql,dev.owner,audioEnabled,audio.filter(x=>x&&!excluded.has(String(x.key).split(':').slice(0,2).join(':'))));
+      const rules=await audioRules(sql,dev.owner);
+      await hdQueue(sql,dev.owner,audioEnabled,audio.filter(x=>x&&rules.accepts(x.key)));
     }
     // Return the winner even when its sequence predates this device's cursor.
     let winners=[];
@@ -426,6 +463,6 @@ export default {
     }
     const {results}=await sql('SELECT seq,body FROM records WHERE owner=? AND seq>? ORDER BY seq LIMIT 31',dev.owner,cursor).all();
     const page=results.slice(0,30);
-    return reply({version:"1.1",release:"1.4",winners,items:page.map(r=>JSON.parse(r.body)),cursor:page.length?page[page.length-1].seq:cursor,more:results.length>30});
+    return reply({version:"1.1",release:"1.4",audioEnabled,winners,items:page.map(r=>JSON.parse(r.body)),cursor:page.length?page[page.length-1].seq:cursor,more:results.length>30});
   }catch{return reply({},500);}
 }};

@@ -18,7 +18,7 @@
   }
   function save(k,d){localStorage.setItem(k,JSON.stringify(d));}
   function setting(key){return !/^(false|0)$/.test(String(S.get('sync_'+key,key!=='ua_audio')));}
-  function allowed(k){if(k.indexOf('s:')===0)return setting('stats_cloud');return setting(k.indexOf('t:')===0?'progress':k.indexOf('f:history:')===0?'history':'bookmarks');}
+  function allowed(k){if(k.indexOf('a:')===0)return true;if(k.indexOf('s:')===0)return setting('stats_cloud');return setting(k.indexOf('t:')===0?'progress':k.indexOf('f:history:')===0?'history':'bookmarks');}
   function api(d,path,body){
     return new Promise(function(resolve,reject){
       var xhr=new XMLHttpRequest();
@@ -167,12 +167,12 @@
     if(!d||busy){if(manual)note(busy?'обмін триває':'спочатку підключіть Telegram');return;}
     busy=true;
     try{
-      if(!d.v11||!d.cloud14||manual||Object.keys(d.pending).length){
+      if(!d.v11||!d.cloud14||!d.audioRules||manual||Object.keys(d.pending).length){
         var health=await api({url:d.url},'health',{});
         if(health.version!=='1.1')throw Error('оновіть сервер Sync до 1.1');
         var fresh=read(k);
         if(profile()!==k||!fresh||fresh.token!==d.token)return;
-        d=fresh;d.cloud14=health.release==="1.4";save(k,d);
+        d=fresh;d.audioRules=!!health.audioRules;d.cloud14=health.release==="1.4";save(k,d);
       }
       if(d.cloud14){uploadTime(d);save(k,d);}
       if(manual||restore){
@@ -750,6 +750,54 @@
     else if(status(p.c)!=='viewed')change(p.c,'look');
     repaint();
   }
+  function audioMenu(c,back){
+    var owner=profile(),d=read(owner);
+    if(!d||!d.audioRules){note('Оновіть Worker і синхронізуйте пристрій');return back();}
+    var key='a:'+(series(c)?'tv':'movie')+':'+(c.themoviedb_id||c.id);
+    var current=d.meta[key];
+    function saveRule(s,n,off,reset){
+      var row=favorite('book',c,Date.now());
+      if(!row||owner!==profile()||!/^a:(movie|tv):[\w-]{1,80}$/.test(key))return back();
+      enqueue({key:key,updated:Date.now(),card:row.card,s:s||0,n:n||0,off:!!off,deleted:!!reset});
+      note('Правило в черзі · перевірте /watchlist після синхронізації');back();
+    }
+    function menu(title,items,cancel){
+      L.Select.show({title:title,items:items,onBack:cancel,onSelect:function(i){i.run();}});
+    }
+    function main(){
+      var options=[{title:'Стежити за всією карткою',run:function(){saveRule();}}];
+      seasons(c).forEach(function(r){
+        if(!r.episodes.length)return;
+        options.push({title:'Сезон '+r.s+'…',run:function(){
+          menu('Озвучка · дані програвача або JSON',[{title:'Усі серії сезону',run:function(){saveRule(r.s);}}].concat(
+            r.episodes.map(function(p){return {title:code(p.s,p.n),run:function(){saveRule(p.s,p.n);}};})),main);
+        }});
+      });
+      options.push({title:'Не стежити',run:function(){saveRule(0,0,true);}},
+        {title:'За статусом картки',run:function(){saveRule(0,0,false,true);}});
+      var mode=!current||current.deleted?'За статусом':current.off?'Вимкнено':current.s?'S'+current.s+(current.n?'E'+current.n:''):'Уся картка';
+      menu('Озвучка · '+mode,options,back);
+    }
+    main();
+  }
+  function audioSettings(){
+    var prev=L.Controller.enabled().name,owner=profile();
+    function show(){
+      var d=read(owner);
+      if(!d||!d.audioRules)return note('Оновіть Worker та виконайте синхронізацію');
+      var labels=Object.assign({book:'Закладки',like:'Обране'},states);
+      var all=['look','scheduled','continued','wath','book','like'];
+      var selected=(d.meta['a:tags']||{}).tags||all;
+      L.Select.show({title:'Озвучка · автоматичне відстеження',items:all.map(function(t){
+        return {title:(selected.includes(t)?'✓ ':'○ ')+labels[t],tag:t};
+      }),onBack:function(){L.Controller.toggle(prev);},onSelect:function(i){
+        if(owner!==profile())return;
+        enqueue({key:'a:tags',updated:Date.now(),tags:selected.includes(i.tag)?selected.filter(function(t){return t!==i.tag;}):selected.concat(i.tag)});
+        show();
+      }});
+    }
+    show();
+  }
   function cardMenu(ctx){
     var c=ctx.c,prev=L.Controller.enabled().name,key=cardKey(c);
     function back(){
@@ -809,6 +857,14 @@
     var button=$('<div class="full-start__button selector sync12-button" role="button" aria-label="Sync · Статус перегляду"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 5a7 7 0 0 0 0 14Z"/></svg><span>Sync</span></div>');
     var play=bar.find('.button--play').first();
     if(play.length)button.insertAfter(play);else bar.prepend(button);
+    var bell=$('<div class="full-start__button selector sync-audio-button" role="button" aria-label="Стежити за озвучкою"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4zM10 20h4"/></svg><span>Озвучка</span></div>');
+    bell.insertAfter(button);
+    bell.on('hover:enter click',function(){
+      if(Date.now()-last<300)return;
+      last=Date.now();
+      var prev=L.Controller.enabled().name;
+      audioMenu(c,function(){L.Controller.toggle(prev);if(L.Controller.collectionFocus)L.Controller.collectionFocus(bell[0],root);});
+    });
     var line=$('<div class="sync12-line" style="font-size:1.06em;font-weight:500;line-height:1.4;margin:.55em 0;color:#fff;text-shadow:0 1px 4px #000"></div>');
     var rating=root.find('.full-start-new__rate-line,.full-start__rate-line').first();
     if(rating.length)line.insertAfter(rating);else line.insertBefore(bar);
@@ -918,6 +974,7 @@
   param('picks','Рекомендації за історією','trigger');
   param('stats_cloud','Обмін статистикою між пристроями','trigger');
   A.addParam({component:'sync_d1',param:{name:'sync_ua_audio',type:'trigger',default:false},field:{name:'Повідомляти про українську доріжку HD',description:'Підтвердіть у Telegram командою /ua 1080. Надсилає назву, ID та якість власному Worker.'}});
+  param('audio_tags','Статуси для моніторингу озвучки','button',audioSettings,'Статус має пріоритет над закладками. Переглянуте й покинуте пропускаються.');
   param('stats','Статистика переглядів','button',statistics);
   param('undo','Скасувати останню зміну позначок Sync','button',undo);
   param('resume','Інтеграція з «Продовжити перегляд»','trigger');
