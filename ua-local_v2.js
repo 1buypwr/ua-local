@@ -3063,7 +3063,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function pack(items){
       return {items:items.filter(function(it){return it&&it.url;}).sort(function(a,b){return a.episode-b.episode;})};
     }
-    function nuxt(root){
+    function nuxt(root,film){
       var tag=root.querySelector('#__NUXT_DATA__');
       if(!tag)return [];
       var nodes=JSON.parse(tag.textContent),items=[];
@@ -3083,7 +3083,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               var rec=ref(raw);
               if(!rec||rec.link==null)return;
               var url=absolute(ref(rec.link));
-              items.push(item(url,ref(rec.name)||key,ep?n:null,season,/\.(m3u8|mp4)(\?|$)/i.test(url)));
+              // KinoStrain stores movies in a synthetic season 1. Keep their Lampa type intact.
+              items.push(item(url,ref(rec.name)||key,film?null:ep?n:null,film?null:season,/\.(m3u8|mp4)(\?|$)/i.test(url)));
             });
           });
         });
@@ -3123,7 +3124,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(['ufdub','cikava','doramy','kinostrain','simpsons','bamboo'].indexOf(id)<0)return base.loadPage(url);
       return fetchText(url,{}).then(function(html){
         var root=doc(html),items=[];
-        if(id==='kinostrain')items=nuxt(root);
+        if(id==='kinostrain')items=nuxt(root,/\/movie-/.test(url));
         if(id==='ufdub'){
           var input=root.querySelector('iframe[src*="video.ufdub.com"],input[value*="video.ufdub.com"]');
           var player=input&&absolute(input.getAttribute('src')||input.getAttribute('value'));
@@ -3254,7 +3255,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     return connect().then(function(){
       if(relay||!window.AndroidJS)return sendRequest(url,opts);
       return new Promise(function(resolve,reject){
-        nativeQueue.push({
+        var priority=/^https:\/\/(?:api\.)?kinostrain\.com\//i.test(url);
+        nativeQueue[priority?'unshift':'push']({
           valid:valid||function(){return true;},
           skip:function(){reject(Error('Пошук завершено'));},
           send:function(){return sendRequest(url,opts).then(resolve,reject);}
@@ -4301,9 +4303,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(searching)return searching;
       light=!!quick;
       var sources=light?UAKinoLib.SOURCES.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron';}):UAKinoLib.SOURCES;
+      // Reuse a verified KinoStrain result when expanding the quick search.
+      var haveKino=pages.some(function(page){return page.hit.src.id==='kinostrain';});
+      sources=sources.filter(function(x){return x.id!=='kinostrain'||!haveKino;});
+      sources.sort(function(a,b){return Number(b.id==='kinostrain')-Number(a.id==='kinostrain');});
       loading=true;
       alternates=[];
-      strip.text('UA Local · Пошук озвучок…');
+      if(!current)strip.text('UA Local · Пошук озвучок…');
       var queue=[],busy=0,pending=sources.length,ready;
       searching=new Promise(function(resolve){ready=resolve;});
       function fetchPage(row){
