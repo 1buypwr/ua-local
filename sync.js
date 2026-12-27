@@ -53,6 +53,11 @@
       if(typeof c[k]==='string')card[k]=c[k].slice(0,180);
       else if(typeof c[k]==='number')card[k]=c[k];
     });
+    if(c.source==='hikka_ua'){
+      ['mal_id','poster','img','number_of_seasons','number_of_episodes','episodes_released'].forEach(function(k){
+        if(typeof c[k]==='number'||typeof c[k]==='string'&&/^https:\/\/cdn\.hikka\.io\//.test(c[k]))card[k]=c[k];
+      });
+    }
     var key=['f',tag,String(c.source||'tmdb').slice(0,40),c.name?'tv':'movie',c.id].join(':');
     if(JSON.stringify(card).length<5400)return {key:key,card:card,updated:stamp};
   }
@@ -477,12 +482,15 @@
         episodes[s+'_'+n]={season_number:+s,episode_number:+n,air_date:date,name:String(name||code(s,n)).replace(/[<>]/g,''),sync14:true};
       }
       var api=L.Api&&L.Api.sources&&L.Api.sources.tmdb;
+      if(c.source==='hikka_ua'&&window.HikkaUA){
+        try{await window.HikkaUA.release(c,function(ep){add(1,ep.episode_number,ep.air_date,c.name);});}catch(ignore){}
+      }
       if(mode!=='kb'&&id>0&&api&&api.get){
         var tv=await tvInfo(id);
         var next=tv&&tv.next_episode_to_air;
         if(next)add(next.season_number,next.episode_number,next.air_date,next.name);
       }
-      if(mode!=='tmdb'){
+      if(mode!=='tmdb'&&c.source!=='hikka_ua'){
         try{
           await kbRelease(c,id>0?id:0,function(ep){add(ep.season_number,ep.episode_number,ep.air_date,ep.name);});
         }catch(ignore){}
@@ -682,6 +690,10 @@
     if(!F||!F.full)return out;
     (F.full().card||[]).forEach(function(c){
       if(!series(c)||!['look','continued','viewed'].includes(status(c)))return;
+      if(c.source==='hikka_ua'){
+        if(typeof window!=='undefined'&&window.HikkaUA&&!unique[c.id]){unique[c.id]=true;out.push({id:c.id,c:c});}
+        return;
+      }
       if(!c.kinobaza_id&&/^kb_[0-9]+$/.test(c.id))c=Object.assign({},c,{kinobaza_id:Number(c.id.slice(3))});
       var id=Number(c.themoviedb_id||((!c.source||c.source==='tmdb'||c.source==='cub')&&c.id)||-c.kinobaza_id);
       if(Number.isSafeInteger(id)&&id&&!unique[id]){unique[id]=true;out.push({id:id,c:c});}
@@ -754,6 +766,9 @@
         if(completed)return;completed=true;
         put(item,data);
         if(!--left)finish();else run();
+      }
+      if(item.c.source==='hikka_ua'){
+        window.HikkaUA.release(item.c).then(receive,function(){receive(null);});return;
       }
       var tm=mode==='kb'||item.id<0||!api||!api.get?Promise.resolve(null):tvInfo(item.id);
       var kb=mode==='tmdb'?Promise.resolve(null):kbRelease(item.c,item.id>0?item.id:0).catch(function(){return null;});

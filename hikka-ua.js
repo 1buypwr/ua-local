@@ -1,0 +1,250 @@
+// Hikka UA 1.0 · Lampa / Siaivo
+(function(L){
+  'use strict';
+  if(!L||window.HikkaUA)return;
+  var source='hikka_ua',S=L.Storage,cache=new Map(),pending=new Map(),tail=Promise.resolve();
+  var states={watching:'Дивлюся',completed:'Переглянуто',planned:'Заплановано',on_hold:'Відкладено',dropped:'Покинуто'};
+  var tags={watching:'look',completed:'viewed',planned:'scheduled',on_hold:'wath',dropped:'thrown'};
+  var lines={ongoing:'Зараз виходять',ua:'З українським перекладом',schedule:'Розклад виходу серій',top:'Високі оцінки',soon:'Анонси',library:'Мій список Hikka',franchise:'Франшиза',recommendations:'Схожі аніме'};
+  function note(t){L.Noty.show('Hikka UA · '+t);}
+  function device(){
+    try{
+      var a=L.Account&&L.Account.Permit&&L.Account.Permit.account;
+      var d=JSON.parse(localStorage.getItem('sync_d1_'+(a&&a.profile&&a.profile.id||0)));
+      if(d&&/^https:\/\/[\w.-]+(?::\d+)?\/?$/.test(d.url)&&/^[a-f0-9]{64}$/.test(d.token))return d;
+    }catch(ignore){}
+  }
+  function send(q,d){
+    var privateCall=['library','me','watch','save'].indexOf(q.action)>=0;
+    if(privateCall&&!d)return Promise.reject(Error('Підключіть Sync і налаштуйте Worker'));
+    var use=d&&(privateCall||S.get('hua_relay',true)!==false);
+    var url='https://api.hikka.io/',body,headers={'Content-Type':'application/json'};
+    if(use){
+      url=d.url.replace(/\/$/,'')+'/hikka';headers.Authorization='Bearer '+d.token;body=JSON.stringify(q);
+    }else{
+      if(q.action==='catalog'||q.action==='schedule'){
+        url+=q.action==='catalog'?'anime':'schedule/anime';body=JSON.stringify(q.filter||{});
+      }else url+='anime/'+encodeURIComponent(q.slug)+(q.action==='details'?'':'/'+q.action);
+      if(q.action!=='details')url+='?page='+(q.page||1)+'&size=20';
+    }
+    return new Promise(function(resolve,reject){
+      function fail(){reject(Error(use?'Перевірте Worker і доступ до Hikka':'API недоступний · спробуйте через Sync Worker'));}
+      function ok(data){
+        try{if(typeof data==='string')data=JSON.parse(data);if(!data||data.error)return fail();resolve(data);}catch(e){fail();}
+      }
+      if(!use&&window.AndroidJS&&L.Reguest){
+        var net=new L.Reguest();net.timeout(12000);
+        return net.native(url,ok,fail,body||false,{headers:headers,dataType:'json',contentType:'application/json'});
+      }
+      var x=new XMLHttpRequest();x.open(body?'POST':'GET',url,true);x.timeout=16000;
+      Object.keys(headers).forEach(function(k){if(body)x.setRequestHeader(k,headers[k]);});
+      x.onload=function(){if(x.status===200)ok(x.responseText);else if(use&&x.status===403)reject(Error('Перевірте HIKKA_TOKEN і прив’язку Sync'));else fail();};
+      x.onerror=x.ontimeout=fail;x.send(body||null);
+    });
+  }
+  function request(q){
+    var d=device(),key=JSON.stringify(q),shared=['catalog','schedule','details','episodes','franchise','recommendations'].includes(q.action);
+    if(shared&&cache.has(key)&&cache.get(key).until>Date.now())return Promise.resolve(cache.get(key).value);
+    if(shared&&pending.has(key))return pending.get(key);
+    var run=tail.then(function(){
+      if(d&&(!device()||device().token!==d.token))throw Error('Профіль змінено');
+      return send(q,d);
+    });
+    tail=run.then(function(){},function(){});
+    if(shared){
+      pending.set(key,run);
+      run.then(function(value){
+        pending.delete(key);
+        if(cache.size>=25)cache.delete(cache.keys().next().value);
+        cache.set(key,{value:value,until:Date.now()+300000});
+      },function(){pending.delete(key);});
+    }
+    return run;
+  }
+  function str(v){return String(v||'').replace(/<[^>]*>/g,'').replace(/[<>]/g,'').trim();}
+  function date(t){return t>0?new Date(t*1000).toISOString().slice(0,10):'';}
+  function card(a){
+    var title=str(a.title_ua||a.title_en||a.title_ja||a.slug),orig=str(a.title_en||a.title_ja||title);
+    var film=a.media_type==='movie',start=date(a.start_date)||String(a.year||'');
+    var c={id:'hua_'+a.slug,slug:a.slug,mal_id:a.mal_id,source:source,title:title,original_title:orig,
+      method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:['JP'],
+      year:a.year,release_year:String(a.year||''),vote_average:Number(a.score||a.native_score||0),
+      poster:a.image,img:a.image,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
+      genres:(a.genres||[]).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
+      status:({finished:'Ended',ongoing:'Returning Series',announced:'Planned',discontinued:'Canceled'})[a.status]||a.status};
+    if(a.translated_ua)c.quality='UA';
+    if(film)c.release_date=start;
+    else{
+      var total=+a.episodes_total||+a.episodes_released||0;
+      var n=+a.episodes_released||(a.status==='finished'?total:0);
+      Object.assign(c,{name:title,original_name:orig,first_air_date:start,number_of_seasons:1,number_of_episodes:total,
+        episodes_released:n,seasons:[{season_number:1,episode_count:n,name:'Сезон 1'}]});
+      if(n)c.last_episode_to_air={season_number:1,episode_number:n};
+      var upcoming=(a.schedule||[]).filter(function(x){return x.airing_at*1000>Date.now();}).sort(function(x,y){return x.airing_at-y.airing_at;})[0];
+      if(upcoming)c.next_episode_to_air={season_number:1,episode_number:upcoming.episode,air_date:date(upcoming.airing_at)};
+    }
+    return c;
+  }
+  function decode(q){try{return decodeURIComponent(q||'');}catch(e){return q;}}
+  function list(p,ok,fail){
+    var kind=p.url||'top',filter={},action='catalog',page=+p.page||1;
+    if(['library','schedule','franchise','recommendations'].includes(kind))action=kind;
+    if(kind==='ua')filter.only_translated=true;
+    if(kind==='ongoing'||kind==='soon')filter.status=[kind==='soon'?'announced':'ongoing'];
+    if(p.query)filter.query=decode(p.query);
+    if(kind==='movie'||kind==='tv')filter.media_type=[kind];
+    else if(p.huaType)filter.media_type=[p.huaType];
+    request({action:action,page:page,filter:filter,slug:p.slug}).then(function(data){
+      var seen=new Set(),results=[];
+      (data.list||[]).forEach(function(row){
+        var a=row.anime||row;if(!a.slug||seen.has(a.slug))return;
+        seen.add(a.slug);var c=card(a);
+        if(row.airing_at)c.promo=date(row.airing_at)+' · Серія '+row.episode;
+        if(row.anime&&row.status)c.promo=states[row.status]||'';
+        results.push(c);
+      });
+      var pg=data.pagination||{};
+      ok({title:lines[kind]||'Hikka UA',results:results,total_pages:pg.pages||1,total_results:pg.total||results.length,
+        source:source,page:page,url:kind,huaType:p.huaType,slug:p.slug,query:p.query});
+    },function(e){if(fail)fail(e);else ok({results:[]});});
+  }
+  function feed(p,ok,fail){
+    var type=['movie','tv'].includes(p.url)?p.url:null;
+    var rows=(type?['top','ua','soon']:['ongoing','ua','schedule','top','soon']).map(function(url){
+      return function(cb){list({url:url,huaType:type},cb,function(){cb(null);});};
+    });
+    function next(done,empty){L.Api.partNext(rows,3,done,empty||function(){done([]);});}
+    next(ok,fail);return next;
+  }
+  function slugOf(c){return c.slug||String(c.id||'').replace(/^hua_/,'');}
+  function full(p,ok,fail){
+    var slug=slugOf(p.card||p);
+    request({action:'details',slug:slug}).then(function(data){
+      var movie=card(data);
+      ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
+        collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
+    },function(e){note(e.message);if(fail)fail(e);});
+  }
+  function seasons(c,ids,done){
+    if(!ids.map(Number).includes(1))return done({});
+    var list=[],slug=slugOf(c);
+    function page(n){
+      request({action:'episodes',slug:slug,page:n}).then(function(data){
+        (data.list||[]).forEach(function(x){
+          if(+x.index>0)list.push({episode_number:+x.index,season_number:1,air_date:date(x.aired),name:str(x.title_ua||x.title_en||'Серія '+x.index)});
+        });
+        if(data.pagination&&n<data.pagination.pages&&n<100)return page(n+1);
+        done({1:{season_number:1,episodes:list.sort(function(a,b){return a.episode_number-b.episode_number;})}});
+      },function(){done({});});
+    }
+    page(1);
+  }
+  function open(url,slug,query){
+    L.Activity.push({component:'category_full',source:source,url:url,page:1,title:lines[url]||'Hikka UA',slug:slug,query:query});
+  }
+  function search(p,done){
+    if(!p.query)return done([]);
+    list({url:'search',query:p.query},function(row){row.title='Hikka UA';done(row.results.length?[row]:[]);},function(){done([]);});
+  }
+  function discovery(){
+    return {title:'Hikka UA',params:{save:true},search:search,onCancel:function(){},
+      onSelect:function(p,close){var c=p.element;if(close)close();L.Activity.push({component:'full',source:source,id:c.id,card:c,method:c.method,url:''});},
+      onMore:function(p,close){if(close)close();open('search',null,p.query);}};
+  }
+  function actions(c,btn,root){
+    var prev=L.Controller.enabled().name,slug=c.slug;
+    function back(){L.Controller.toggle(prev);if(L.Controller.collectionFocus&&document.body.contains(btn[0]))L.Controller.collectionFocus(btn[0],root);}
+    function choose(title,items){
+      L.Select.show({title:title,items:items,onBack:back,onSelect:function(row){if(document.body.contains(btn[0]))row.run();else back();}});
+    }
+    function item(title,run){return {title:title,run:run};}
+    function error(e){note(e.message);back();}
+    function applyStatus(status){
+      var f=L.Favorite,tag=tags[status];if(!tag)return;
+      var flags=f.check(c)||{};
+      Object.keys(tags).map(function(k){return tags[k];}).concat('continued').forEach(function(t){if(t!==tag&&flags[t])f.remove(t,c);});
+      if(!flags[tag])f.add(tag,c);
+    }
+    function save(status,num){
+      choose('Записати в Hikka · '+states[status]+' · '+num+' серій?',[
+        item('Скасувати',back),item('Підтвердити',function(){
+          request({action:'save',slug:slug,status:status,episodes:num}).then(function(){applyStatus(status);note('Статус збережено');back();},error);
+        })]);
+    }
+    function edit(){
+      choose('Статус Hikka',Object.keys(states).map(function(st){
+        return item(states[st],function(){
+          if(c.method==='movie')return save(st,st==='completed'?1:0);
+          if(st==='completed'&&c.number_of_episodes&&c.status==='Ended')return save(st,c.number_of_episodes);
+          L.Input.edit({title:'Переглянуто серій',value:'0',free:true},function(val){
+            if(!/^\d{1,4}$/.test(val)||+val>c.episodes_released)return error(Error('Перевірте кількість серій'));
+            save(st,+val);
+          });
+        });
+      }));
+    }
+    var items=[item('Франшиза',function(){open('franchise',slug);}),item('Схожі аніме',function(){open('recommendations',slug);}),
+      item('Мій статус у Hikka',function(){
+        request({action:'watch',slug:slug}).then(function(x){
+          choose((states[x.status]||'Без статусу')+' · '+x.episodes+' серій',[item('Застосувати статус у Lampa',function(){applyStatus(x.status);back();}),item('Назад',back)]);
+        },error);
+      }),item('Змінити статус у Hikka та Lampa',edit)];
+    choose('Hikka UA',items);
+  }
+  function init(){
+    if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
+    var provider={main:feed,category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
+      clear:function(){},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
+    L.Api.sources[source]=provider;
+    var choices=L.Params.values.source||{tmdb:'TMDB'};
+    choices[source]='Hikka UA';L.Params.select('source',choices,(L.Params.defaults||{}).source||'tmdb');
+    var icon='<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h5v7h8V3h5v18h-5v-7H8v7H3z"/></svg>';
+    var A=L.SettingsApi;
+    A.addComponent({component:source,name:'Hikka UA',icon:icon});
+    function button(key,title,fn){
+      A.addParam({component:source,param:{name:'hua_'+key,type:'button'},field:{name:title},onChange:fn});
+    }
+    ['ongoing','ua','schedule','top','soon','library'].forEach(function(k){button(k,lines[k],function(){open(k);});});
+    button('account','Перевірити акаунт Hikka',function(){
+      request({action:'me'}).then(function(x){note(str(x.username));},function(e){note(e.message);});
+    });
+    button('source','Основне джерело',function(){
+      var prev=L.Controller.enabled().name;
+      function back(){L.Controller.toggle(prev);}
+      L.Select.show({title:'Основне джерело',items:Object.keys(choices).map(function(k){return {title:choices[k],value:k,selected:S.get('source')===k};}),
+        onBack:back,onSelect:function(x){S.set('source',x.value);back();note('Відкрийте головну сторінку заново');}});
+    });
+    A.addParam({component:source,param:{name:'hua_relay',type:'trigger',default:true},
+      field:{name:'Каталог через підключений Sync Worker',description:'Для акаунта потрібен Worker із секретом HIKKA_TOKEN.'},
+      onChange:function(){cache.clear();}});
+    L.Listener.follow('full',function(e){
+      var c=e.data&&e.data.movie;
+      if(e.type!=='complite'||!c||c.source!==source||!e.object||!e.object.activity)return;
+      var root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
+      if(!bar.length||bar.find('.hua-actions').length)return;
+      var btn=$('<div class="full-start__button selector hua-actions">'+icon+'<span>Hikka</span></div>').appendTo(bar),last=0;
+      btn.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();actions(c,btn,root);}});
+    });
+  }
+  // A Hikka part is its own title, not necessarily a complete TMDB season.
+  async function release(c,future){
+    var a=await request({action:'details',slug:slugOf(c)});
+    var n=+a.episodes_released,latest;
+    (a.schedule||[]).forEach(function(x){
+      if(!(x.episode>0&&x.airing_at>0))return;
+      var ep={season_number:1,episode_number:+x.episode,air_date:date(x.airing_at)};
+      if(x.airing_at*1000>Date.now()){if(future)future(ep);}
+      else if(ep.episode_number===n)latest=ep;
+    });
+    if(!latest&&n>0){
+      var page=await request({action:'episodes',slug:a.slug,page:1});
+      var first=(page.list||[])[0],number=first&&+first.index===1?Math.ceil(n/20):1;
+      if(number>1)page=await request({action:'episodes',slug:a.slug,page:number});
+      var item=(page.list||[]).find(function(e){return +e.index===n&&e.aired>0&&e.aired*1000<=Date.now();});
+      if(item)latest={season_number:1,episode_number:n,air_date:date(item.aired)};
+    }
+    return latest?{name:c.name,slug:a.slug,provider:'Hikka UA',last_episode_to_air:latest}:null;
+  }
+  window.HikkaUA={version:'1.0',release:release,open:function(){open('ongoing');}};
+  if(window.appready)init();else L.Listener.follow('app',function(e){if(e.type==='ready')init();});
+})(window.Lampa);

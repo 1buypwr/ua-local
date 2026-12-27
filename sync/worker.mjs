@@ -409,13 +409,53 @@ async function releases(env){
   }
   await sql('UPDATE alert_settings SET offset_n=? WHERE owner=?',(start+limit)%ids.length,owner).run();
 }
+// Hikka UA: paired devices only, fixed upstream. Never return the credential.
+async function hikka(req,env){
+  const {action,slug,page,filter,status,episodes}=await req.json();
+  const token=env.HIKKA_TOKEN;
+  const paths={catalog:'anime',schedule:'schedule/anime',me:'user/me'};
+  const title=typeof slug==='string'&&/^[a-z0-9_-]{1,140}$/i.test(slug);
+  const personal=['me','watch','save','library'].includes(action);
+  if(personal&&!token)return reply({error:'token'},403);
+  async function call(path,method='GET',body){
+    const h={'Content-Type':'application/json'};
+    if(personal)h.auth=token;
+    const res=await fetch('https://api.hikka.io/'+path,{method,headers:h,redirect:'error',
+      body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(9000)});
+    if(!res.ok)return {error:res.status};
+    return res.status===204?{}:res.json();
+  }
+  const paging='?page='+Math.min(5000,Math.max(1,parseInt(page,10)||1))+'&size=20';
+  let data;
+  if(action==='catalog'||action==='schedule'){
+    if(JSON.stringify(filter||{}).length>2000)return reply({},400);
+    data=await call(paths[action]+paging,'POST',filter||{});
+  }else if(action==='me'||action==='library'){
+    const user=await call('user/me');
+    if(!user.username)return reply({error:'auth'},403);
+    data=action==='me'?{username:user.username}:await call('watch/'+encodeURIComponent(user.username)+'/list'+paging,'POST',{});
+  }else if(title&&['details','franchise','episodes','recommendations'].includes(action)){
+    data=await call('anime/'+slug+(action==='details'?'':'/'+action)+(action==='episodes'?paging:''));
+  }else if(title&&(action==='watch'||action==='save')){
+    data=await call('watch/'+slug);
+    if(action==='save'){
+      if(!['watching','completed','planned','on_hold','dropped'].includes(status)||!Number.isInteger(episodes)||episodes<0||episodes>10000)return reply({},400);
+      if(data.error&&data.error!==404)return reply({error:data.error},502);
+      const body={status,episodes:Math.max(episodes,data.episodes||0)};
+      for(const k of ['score','note','rewatches'])if(data[k]!=null)body[k]=data[k];
+      for(const k of ['start_date','end_date'])if(data[k])body[k]=new Date(data[k]*1000).toISOString();
+      data=await call('watch/'+slug,'PUT',body);
+    }
+  }else return reply({},400);
+  return reply(data,data.error?502:200);
+}
 export default {
   async scheduled(event,env){await tick(env,event.scheduledTime||Date.now());},
   async fetch(req,env){
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1',audioRules:true});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1',audioRules:true,hikka:true});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){
@@ -436,6 +476,7 @@ export default {
     if(!/^Bearer [a-f0-9]{64}$/.test(auth))return reply({},401);
     const dev=await sql('SELECT owner,id FROM devices WHERE digest=? AND owner=?',await hash(auth.slice(7)),env.OWNER_ID).first();
     if(!dev)return reply({},401);
+    if(path==='/hikka')return await hikka(req,env);
     if(path==='/logout'){
       await sql('DELETE FROM devices WHERE id=?',dev.id).run();
       return reply({ok:true});
