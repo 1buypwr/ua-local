@@ -1157,9 +1157,26 @@
       if(!manualBatch&&p.road.percent>=threshold()){posterChecks.clear();refreshPosters();}
     }
   });
+  // Siaivo emits synchronous 'add' events for existing tags while enriching a card.
+  // Real adds also fire after insertion, so capture membership before refresh only.
+  var refreshingFavorite=null;
+  if(F&&typeof F.refresh==='function'&&typeof F.check==='function'){
+    var originalRefresh=F.refresh;
+    F.refresh=function(card){
+      var previous=refreshingFavorite;
+      try{
+        refreshingFavorite=null;
+        if(card&&card.id!=null){
+          refreshingFavorite={id:String(card.id),flags:Object.assign({},F.check(card))};
+        }
+        return originalRefresh.apply(this,arguments);
+      }finally{refreshingFavorite=previous;}
+    };
+  }
   ['add','added','remove'].forEach(function(type){follow(F,type,function(e){
     if(!e||applying||e.method==='card'||!e.card)return;
     var c=e.card;
+    if(type==='add'&&refreshingFavorite&&refreshingFavorite.id===String(c.id)&&refreshingFavorite.flags[e.where])return;
     refreshPosters();
     if(e.where!=='history')calendarSoon();
     if(type==='remove'&&F.full)c=(F.full().card||[]).find(function(x){return String(x.id)===String(c.id);})||c;
