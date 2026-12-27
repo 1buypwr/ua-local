@@ -3531,7 +3531,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     previousReset=cleanup;
     var fullButton=btn.clone().removeClass('view--ua-local').addClass('ual-full-search');
     fullButton.find('span').text('Усі джерела');
-    if(autoVoices)fullButton.insertAfter(btn);
+    if(autoVoices)actions.prepend(fullButton);
     function onCard(){
       if(!live()||!start[0].getClientRects().length)return false;
       var name=control.enabled().name;
