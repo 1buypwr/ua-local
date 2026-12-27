@@ -84,3 +84,42 @@ jobs[6].ok({slug:'wrong'});
 assert.equal((await bad).movie.slug,'bad');
 assert.equal(timers.size,0);
 console.log('OK foreground priority, timeout, fallback, retry, cancellation and malformed data');
+
+// A later release can be opened by ID alone. A failed detail request must not discard its preview.
+const sequel={slug:'ore-dake-level-up-na-ken-season-2-arise-from-the-shadow-0f969d',
+  title_ua:'Тільки я візьму новий рівень: Вихід із тіні',title_en:'Solo Leveling Season 2: Arise from the Shadow',
+  media_type:'tv',mal_id:58567,synopsis_ua:'Опис другого сезону',episodes_total:13,episodes_released:13};
+const later={...sequel,slug:'example-3rd-season-aaaaaa',mal_id:123,title_en:'Example 3rd Season',synopsis_ua:'Третій сезон'};
+const fake={...L,Api:{sources:{}},Reguest:function(){
+  this.timeout=()=>{};
+  this.native=(url,ok,fail)=>{
+    if(url.includes('/anime?'))return ok({list:[sequel,later]});
+    if(url.includes('/episodes?'))return ok({list:Array.from({length:13},(_,i)=>({index:i+1}))});
+    if(url.endsWith(later.slug))return ok({slug:later.slug,synopsis_ua:' '});
+    fail();
+  };
+}};
+vm.runInNewContext(code,{window:{Lampa:fake,AndroidJS:{},appready:true},setTimeout,clearTimeout});
+const provider2=fake.Api.sources.hikka_ua;
+const searchResult=await new Promise(ok=>provider2.search({query:'Solo Leveling'},ok));
+const [second,third]=searchResult[0].results;
+const byId=id=>new Promise((ok,fail)=>provider2.full({id},ok,fail));
+const recovered=(await byId(second.id)).movie;
+assertRenderable(recovered);
+assert.equal(recovered.overview,sequel.synopsis_ua);
+assert.equal(recovered.seasons[0].name,'Сезон 2');
+assert.equal(recovered.number_of_episodes,13);
+const partial=(await byId(third.id)).movie;
+assert.equal(partial.overview,later.synopsis_ua);
+assert.equal(partial.seasons[0].name,'Сезон 3');
+const getSeason=(movie,n)=>new Promise(ok=>provider2.seasons(movie,[n],ok));
+assert.equal((await getSeason(recovered,2))[2].episodes[12].episode_number,13);
+assert.equal((await getSeason(recovered,1))[1].episodes.length,13);
+assert.equal(Object.keys(await getSeason(recovered,3)).length,0);
+assert.equal((await getSeason(partial,3))[3].season_number,3);
+let empty=false;
+await new Promise(resolve=>provider2.full({id:second.id,activity:{
+  render:()=>({find:()=>({length:1})}),loader:resolve
+}},()=>{throw Error('late listener');},()=>{empty=true;resolve();}));
+assert.equal(empty,false);
+console.log('OK Hikka later seasons, ID-only opening, partial details and late listener errors');
