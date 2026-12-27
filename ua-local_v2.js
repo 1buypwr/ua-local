@@ -664,6 +664,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         function pageMeta(html, url) {
           var type = null;
+          // AnimeUA may also label a whole season as Movie in JSON-LD.
+          if (/^https:\/\/animeua\.club\//i.test(url||'')) {
+            var count=html.match(/<strong>\s*Кількість серій:\s*<\/strong>\s*<\/div>\s*<div[^>]*>\s*(\d+)/i);
+            if(count&&Number(count[1])>1)return {type:'serial',year:parseYear(html)};
+          }
           var genre = stripTags((html.match(/(Жанр|Тип)\s*:?\s*(<[^>]*>\s*)*[^<]{0,40}/i) || [''])[0]);
           var title = stripTags((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
           var gm = html.match(/class=["'][^"']*pmovie__genres[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
@@ -2768,8 +2773,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function json(url){return fetchText(url,{}).then(function(s){return typeof s==='string'?JSON.parse(s):s;});}
     function norm(s){return String(s||'').toLowerCase().replace(/[^a-zа-яіїєґ0-9]+/gi,' ').trim();}
     function row(title,original,url,year,data){
-      records[url]=data;
+      if(data)records[url]=data;
       return {title:title||original,original:original,url:url,year:year};
+    }
+    function frankoDetail(url){
+      if(records[url])return Promise.resolve(records[url]);
+      return fetchText(url,{}).then(function(text){
+        var tpl=document.createElement('template');tpl.innerHTML=text;
+        var doc=tpl.content,info={items:[],web:url,voices:[]};
+        var original=doc.querySelector('.origintitle'),player=doc.querySelector('iframe#player3');
+        if(original)info.original=original.textContent.trim();
+        var embed=player&&player.getAttribute('src');
+        if(/^https:\/\/franko\.uacdn\.online\/show\/\d+\/?$/.test(embed))info.embed=embed;
+        Array.prototype.forEach.call(doc.querySelectorAll('.fi-label'),function(label){
+          var value=label.nextElementSibling;
+          if(!value)return;
+          if(/Якість/i.test(label.textContent))info.quality=value.textContent.trim().slice(0,32);
+          if(/Озвучення|Озвучка/i.test(label.textContent)){
+            var names=value.querySelectorAll('li');
+            Array.prototype.forEach.call(names.length?names:[value],function(el){
+              var name=el.textContent.trim().slice(0,80);
+              if(name&&info.voices.indexOf(name)<0)info.voices.push(name);
+            });
+          }
+        });
+        return records[url]=info;
+      });
     }
     function htmlSearch(h,key){
       return fetchText(h+'/index.php?do=search&subaction=search&story='+key,{}).then(function(text){
@@ -2818,7 +2847,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if(id==='anihub')return json(host+'/anime/?search='+k+'&page_size=20').then(function(d){
         return (d.items||[]).filter(function(a){return a.has_ukrainian_dub!==false;}).map(function(a){
-          return row(a.title_ukrainian,a.title_english||a.title_original,'https://anihub.in.ua/anime/'+encodeURIComponent(a.slug||'anime')+'-'+Number(a.id),a.year,a);
+          var card=row(a.title_ukrainian,a.title_english||a.title_original,'https://anihub.in.ua/anime/'+encodeURIComponent(a.slug||'anime')+'-'+Number(a.id),a.year,a);
+          card.malId=a.mal_id;card.imdb=a.imdb_id;card.nativeTitle=a.title_original;
+          return card;
         });
       });
       if(id==='aniworld')return json(host+'/api/v1/catalog/list/?limit=12&offset=0&search='+k).then(function(d){
@@ -2826,8 +2857,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if(id==='franko'){
         function attempt(i){
-          return htmlSearch('https://'+mirrors[i],k).catch(function(){
-            return i+1===mirrors.length?[]:attempt(i+1);
+          return htmlSearch('https://'+mirrors[i],k).catch(function(err){
+            if(i+1===mirrors.length)throw err;
+            return attempt(i+1);
           });
         }
         return attempt(0);
@@ -2836,13 +2868,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     function findPages(q){
       serial=q.serial;
-      var keys=[norm(q.title),norm(q.original)].filter(Boolean);
+      var first=serial&&id==='franko'?uaTerm(q.title||q.original):q.title||q.original;
+      var keys=[first,q.original].concat(q.titles||[]).map(norm).filter(Boolean);
       function rank(rows){
         var seen=Object.create(null);
         return rows.filter(function(p){
           if(seen[p.url])return false;
           seen[p.url]=true;p.score=0;
-          [p.title,p.original].forEach(function(t){
+          [p.title,p.original,p.nativeTitle].forEach(function(t){
             String(t||'').split(/\s+\/\s+/).forEach(function(part){
               var n=norm(part);
               keys.forEach(function(key){
@@ -2856,8 +2889,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }).sort(function(a,b){return b.score-a.score;});
       }
       function byName(){
-        return search(q.title||q.original).then(rank).then(function(rows){
-          return rows.length||!q.original||keys[1]===keys[0]?rows:search(q.original).then(rank);
+        function match(rows){
+          var ranked=rank(rows);
+          if(id!=='franko'||ranked.length||!q.year)return ranked;
+          // Franko indexes original names but only shows translated names in search results.
+          var candidates=rows.filter(function(p){return Number(p.year)===Number(q.year);}).slice(0,2);
+          return Promise.all(candidates.map(function(p){
+            return frankoDetail(p.url).then(function(info){p.original=info.original;},function(){});
+          })).then(function(){return rank(candidates);});
+        }
+        return search(first).then(match).then(function(rows){
+          return rows.length||!q.original||norm(first)===norm(q.original)?rows:search(q.original).then(match);
         });
       }
       if(id!=='mikai'||!q.mapping)return byName();
@@ -2902,7 +2944,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         });
       }
       function web(){return {items:[],web:url};}
-      if(id==='franko'||id==='anihub'||id==='aniworld')return Promise.resolve(web());
+      if(id==='franko')return frankoDetail(url).catch(function(err){
+        if(err&&err.message==='Інша назва або рік')throw err;
+        return web();
+      });
+      if(id==='anihub'){
+        var info=web();
+        if(d&&Array.isArray(d.dubbing_studios))info.voices=d.dubbing_studios.map(function(studio){return studio&&studio.name;}).filter(Boolean);
+        return Promise.resolve(info);
+      }
+      if(id==='aniworld'){
+        var result=web();
+        if(d&&Number(d.current_episodes)>0)result.note='Серій на сайті: '+Number(d.current_episodes);
+        return Promise.resolve(result);
+      }
       if(id==='mikai')return Promise.all([json(host+'/public/v1/anime/'+Number(d.id)+'/player'),
         serial&&mapping?mapping.layout(d):null]).then(function(pair){
         var v=pair[0],layout=pair[1];
@@ -3029,6 +3084,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           var flag=el.querySelector('a[href*="/xfsearch/country/"]');
           if(flag)result.country=flag.textContent.trim();
         }
+        if(id==='cx'&&/сезон/i.test(quality))result.type='serial';
         result.quality=quality;
         return result;
       });
@@ -3935,7 +3991,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var title=field('title'),year=field('a[href*="/xfsearch/year/"],.release-year,.full-year').match(/(?:19|20)\d\d/);
       var label=html.match(/Рік(?: виходу)?\s*:\s*(?:<[^>]+>\s*){0,5}((?:19|20)\d{2})/i);
       if(label||!p.year&&year)p.year=Number(label?label[1]:year[0]);
-      var orig=field('.foriginal,.oname,.original-title,.title-original,.orig-title,h1 + .alt-title');
+      var orig=field('[itemprop="alternativeHeadline"],.origintitle,.foriginal,.oname,.original-title,.title-original,.orig-title,h1 + .alt-title');
       if(orig&&orig.length<140)p.original=orig;
       if(!p.type)p.type=titleType(p.url)||(/^(?:мульт)?серіал|\d+\s*сезон/i.test(title)?'serial':/^(?:мульт)?фільм/i.test(title)?'film':'');
       var main=doc.querySelector('main,article,.full-story,.fullstory')||doc;
@@ -3997,6 +4053,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var checks=Object.create(null),statusButton;
     var report=$('<div class="ual-report" style="font-size:.78em;margin-top:.5em;color:#d5e2eb"></div>').insertAfter(strip);
     function issue(err){
+      if(err&&/лише трейлер/i.test(err.message))return 'Сайт повернув лише трейлер';
       var code=Number(err&&err.status);
       if(code===403)return 'Доступ обмежено (403)';
       if(code===429)return 'Ліміт запитів (429)';
@@ -4009,7 +4066,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(activeSources.indexOf(src)<0)return 'Вимкнено';
       if(pages.some(function(p){return p.hit.src.id===src.id;}))return 'Озвучки знайдено';
       if(alternates.some(function(r){return r.hit.src.id===src.id;}))return 'Інші збіги';
-      if(webPages.some(function(w){return w.name===src.name;}))return 'На сайті';
+      var web=webPages.find(function(w){return w.name===src.name;});
+      if(web)return web.note||'На сайті';
       if(!loading&&checks[src.id]==='Перевірка збігів…')return 'Збіги не підтверджено';
       return checks[src.id]||'Не перевірено';
     }
@@ -4094,26 +4152,57 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
           },2200,rows);
         }).then(function(pages){
-          (pages||[]).forEach(function(p){detailPages[p.url]=p;});
+          (pages||[]).forEach(function(p){
+            // AnimeUA appends a bare season number to some verified series titles.
+            if(src.id==='animeua'&&p.type==='serial'&&Number(p.season)>1){
+              var stem=p.title.replace(/\s+\d+$/,'');
+              if(stem!==p.title&&Number(p.title.slice(stem.length))===Number(p.season)&&
+                 baseTitle(stem)===baseTitle(q.title))p.original=stem;
+            }
+            detailPages[p.url]=p;
+          });
           finish(pages&&pages.length?{src:src,online:online,pages:pages,cache:[]}:null);
         },function(err){finish(null,issue(err));});
       }).catch(function(err){checks[src.id]=issue(err);return null;});
     }
     var webPages=[],webButton;
+    var webInfo=$('<div class="ual-web-info" style="font-size:.78em;color:#d5e2eb"></div>').insertAfter(report);
     function webMenu(){
-      menu('Відкрити на сайті',webPages.map(function(w){return w.name+' · '+w.title+' ↗';}),function(i){
-        var url=webPages[i].url;
+      var choices=[],labels=[];
+      webPages.forEach(function(w){
+        if(w.embed){
+          choices.push({embed:w.embed});
+          labels.push(w.name+' · Плеєр сайту · '+w.title);
+        }
+        choices.push(w);
+        labels.push(w.name+' · '+w.title+(w.note?' · '+w.note:'')+' ↗');
+      });
+      menu('Відкрити на сайті',labels,function(i){
+        var choice=choices[i],url=choice.url;
+        if(!url){
+          var box=$('<div></div>');
+          var back=enter($('<div class="selector ual-action">Назад до джерел</div>').appendTo(box),webMenu);
+          var frame=$('<iframe title="Franko" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen style="width:100%;height:60vh;border:0"></iframe>').attr('src',choice.embed).appendTo(box);
+          box.releaseKeys=function(){frame.remove();};
+          return open('Franko · Плеєр сайту',box,back[0],webMenu);
+        }
         close();
         try{
+          if(window.AndroidJS&&typeof window.AndroidJS.openBrowser==='function')return window.AndroidJS.openBrowser(url);
           var tab=window.open(url,'_blank');
           if(tab){tab.opener=null;return;}
         }catch(e){}
         Lampa.Noty.show('Відкрийте у браузері '+url);
       },close);
     }
-    function addWeb(hit,j,url){
+    function addWeb(hit,j,url,info){
       if(!live()||url!==hit.pages[j].url||!/^https:\/\//.test(url)||webPages.some(function(w){return w.url===url;}))return;
-      webPages.push({url:url,title:hit.pages[j].title,name:hit.src.name});
+      webPages.push({url:url,title:hit.pages[j].title,name:hit.src.name,note:info.note,embed:info.embed});
+      var voices=info.voices||[],details=[info.quality,info.note].concat(voices.slice(0,4)).filter(Boolean);
+      if(voices.length>4)details.push('ще '+(voices.length-4));
+      if(info.note&&hit.src.id!=='aniworld')details=[];
+      if(details.length&&query.serial)details.unshift(hit.pages[j].title);
+      if(details.length)$('<div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></div>').text('На сайті ↗ · '+hit.src.name+' · '+details.join(' · ')).appendTo(webInfo);
       if(!webButton){
         webButton=enter($('<div class="full-start__button selector ual-web"><span></span></div>').insertAfter(btn),function(el){returnTo=el;webMenu();});
         if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(webButton);
@@ -4128,8 +4217,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       var rank=identity(candidate,data);
       if(rank<0)throw Error('Не збігається тип, рік або ідентифікатор');
-      if(!manual&&!rank)throw Error('Перевірте назву, тип і рік');
-      if(data&&data.web)addWeb(hit,j,data.web);
+      if(!manual&&!rank){
+        // Some UASerials embeds return a single player without episode numbers.
+        if(hit.src.id==='uaserials'&&query.serial&&identity(candidate)>0&&
+           candidate.url.indexOf('https://uaserials.com/')===0&&data&&data.items&&data.items.length){
+          addWeb(hit,j,candidate.url,{note:'Вибір серії на сайті'});
+          return {webOnly:true};
+        }
+        throw Error('Перевірте назву, тип і рік');
+      }
+      if(data&&data.web)addWeb(hit,j,data.web,data);
       if(data&&data.web&&!data.items.length)return {webOnly:true};
       if(!data||!data.items||!data.items.length)throw Error('Відео недоступне');
       var p=hit.pages[j],series=query.serial||data.items.some(function(it){return it.episode!=null;});
@@ -4220,7 +4317,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if(keys[key])return false;
           keys[key]=true;return true;
         });
-        if(!page.groups.length)return false;
+        if(!page.groups.length){
+          checks[page.hit.src.id]='Збігається з уже доданими озвучками';
+          return false;
+        }
         page.seasons=page.seasons.filter(function(s){return page.groups.some(function(g){return g.season===s;});});
         page.groups.forEach(function(g){g.page=page;g.key=++serialId;});
         pages.push(page);
@@ -4514,6 +4614,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if(err.message==='Ліміт автопошуку')row.reason='Очікує повного пошуку';
           else if(err.message!=='Перевірте назву, тип і рік'){
             if(err.message!=='Інша назва або рік')checks[row.hit.src.id]=issue(err);
+            var src=row.hit.src;
+            if((/лише трейлер/i.test(err.message)||src.id==='anitube'&&Number(err.status)===403)&&
+               identity(row.p)>0&&row.p.url.indexOf(src.host+'/')===0){
+              addWeb(row.hit,row.j,row.p.url,{note:issue(err)});
+            }
             return;
           }
           addAlternate(row);
@@ -4548,6 +4653,32 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         row.reason='';
         queue.push(row);
       }
+      // Reuse the enabled AniHub search for a verified Ukrainian catalogue title.
+      var hub=sources.find(function(src){return src.id==='anihub';}),hubSearch;
+      if(!quick&&query.serial&&hub&&(!movie.original_language||/^(ja|ko|zh)$/.test(movie.original_language)||
+         movie.mal_id||Array.isArray(movie.genres)&&movie.genres.some(function(g){return g&&g.id===16;}))){
+        metadata=metadata.then(function(){
+          if(!live())return;
+          hubSearch=searchOne(hub);
+          return optional(function(){return hubSearch;},1800,null);
+        }).then(function(hit){
+          if(!hit||!live())return;
+          var matches=hit.pages.filter(function(p){
+            var rank=identity(p);
+            return p.title&&rank>0&&Number(p.year)===Number(query.year)&&
+              (rank===3||[p.original,p.nativeTitle].some(function(t){
+                return t&&[searchQuery.original,searchQuery.title,query.original,query.title].some(function(n){return canon(t)===canon(n);});
+              }));
+          });
+          if(matches.length!==1)return;
+          var name=matches[0].title;
+          var nativeName=baseTitle(matches[0].nativeTitle);
+          if(nativeName&&aliases.indexOf(nativeName)<0)aliases.push(nativeName);
+          if(canon(name)===canon(searchQuery.title)||uaTerm(query.title)!==query.title)return;
+          aliases.push(baseTitle(name));
+          searchQuery=Object.assign({},searchQuery,{title:name,titles:[searchQuery.title].concat(searchQuery.titles)});
+        });
+      }
       metadata.then(function(){
         if(!live()){ready(null);return;}
         retry.forEach(schedule);
@@ -4555,7 +4686,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         sources.forEach(startSource);
       });
       function startSource(src){
-        searchOne(src).then(function(hit){
+        (src===hub&&hubSearch||searchOne(src)).then(function(hit){
           pending--;
           if(hit&&live()){
             hit.pages.map(function(p,j){return {hit:hit,j:j,p:p};}).sort(function(a,b){
@@ -4570,7 +4701,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                   addAlternate(row);
                   return;
                 }
-                if(!addAlternate(row,true))return;
+                // A combined CX season listing may use a movie subtitle. Verify its original title on the detail page.
+                var inspect=!quick&&hit.src.id==='cx'&&query.serial&&p.type==='serial'&&p.score>=75&&
+                  canon(p.title).indexOf(canon(searchQuery.title)+' ')===0;
+                if(!inspect&&!addAlternate(row,true))return;
               }
               schedule(row);
             });
