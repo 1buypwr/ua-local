@@ -838,7 +838,7 @@
         if(info.all.length){
           items.push(opt('Позначити серію…',function(){pickSeason(true);}),opt('Позначити сезон…',function(){pickSeason(false);}));
           items.push(opt('Весь серіал переглянуто',function(){confirm('Позначити всі доступні серії?',info.all,true,true,main);},info.count+' з '+info.all.length+' серій'));
-        }else items.push(opt('Дані серій недоступні',back,'Виберіть статус вручну'));
+        }else items.push(opt('Повторити завантаження серій',function(){back();ctx.open(false);},'Немає даних про серії, що вже вийшли'));
       }
       var active=status(c);
       Object.keys(states).forEach(function(tag){
@@ -849,6 +849,79 @@
       choose('Sync · Статус перегляду',items);
     }
     main();
+  }
+  function requestEpisodes(run){
+    return new Promise(function(resolve){
+      var timer=setTimeout(function(){resolve(null);},5000);
+      function done(v){clearTimeout(timer);resolve(v);}
+      try{run(done);}catch(e){done(null);}
+    });
+  }
+  function seasonRows(data){
+    var rows=data&&data.seasons||data||{},groups={};
+    if(Array.isArray(rows.episodes)&&rows.season_number)rows=[rows];
+    Object.keys(rows).forEach(function(k){
+      var r=rows[k];if(!r||typeof r!=='object')return;
+      var n=+(r.season_number||r.season||(!Array.isArray(rows)&&k));
+      if(!(n>0))return;
+      var eps=Array.isArray(r)?r:r.episodes||[r];
+      if(!Array.isArray(eps))return;
+      var row=groups[n]||(groups[n]={season_number:n,episode_count:+r.episode_count||0,air_date:r.air_date,episodes:[]});
+      eps.forEach(function(ep){
+        var num=ep&&+(ep.episode_number||ep.episode);
+        if(num>0&&!row.episodes.some(function(x){return x.episode_number===num;}))
+          row.episodes.push({episode_number:num,air_date:ep.air_date||(+ep.release_date>0?new Date(+ep.release_date*1000).toISOString().slice(0,10):'')});
+      });
+    });
+    return Object.values(groups).map(function(r){r.episodes.sort(function(a,b){return a.episode_number-b.episode_number;});return r;});
+  }
+  async function loadEpisodes(c,extra){
+    var api=L.Api||{},tm=api.sources&&api.sources.tmdb;
+    var id=+(c.themoviedb_id||((!c.source||c.source==='tmdb'||c.source==='cub')&&c.id));
+    var count=+c.number_of_seasons||0;
+    function usable(rows){
+      if(!rows.length||count&&rows.length<count)return false;
+      var copy=Object.assign({},c,{seasons:rows});
+      return summary(copy).all.length?copy:false;
+    }
+    var found=usable(seasonRows(extra));
+    if(found)return found;
+    if(id>0&&tm&&tm.get){
+      var info=await requestEpisodes(function(done){tm.get('tv/'+id,{},done,function(){done(null);});});
+      if(info&&(!info.id||+info.id===id)){
+        c=Object.assign({},c);
+        ['number_of_seasons','number_of_episodes','last_episode_to_air','seasons'].forEach(function(k){if(info[k]!=null)c[k]=info[k];});
+        count=+c.number_of_seasons||count;
+        if(summary(c).all.length)return c;
+      }
+    }
+    if(!count&&c.slug&&c.kinobaza_id){
+      var detail=await requestEpisodes(function(done){
+        fetch('https://kinobaza.com.ua/api/v1/titles/'+encodeURIComponent(c.slug)).then(function(r){return r.json();}).then(done).catch(function(){done(null);});
+      });
+      if(detail&&+detail.id===+c.kinobaza_id)count=+detail.number_of_seasons;
+    }
+    if(!Number.isInteger(count)||count<1||count>100)return null;
+    var ids=Array.from({length:count},function(_,i){return i+1;});
+    async function bySource(source,card){
+      if(!source||!source.seasons)return null;
+      var data=await requestEpisodes(function(done){source.seasons(card,ids,done);});
+      return usable(seasonRows(data));
+    }
+    found=await bySource(api,c);
+    if(!found&&id>0&&c.source!=='tmdb')found=await bySource(tm,Object.assign({},c,{id:id,source:'tmdb'}));
+    if(!found&&c.slug&&c.kinobaza_id&&count<=30){
+      var pages=await requestEpisodes(function(done){
+        Promise.all(ids.map(function(n){
+          return fetch('https://kinobaza.com.ua/api/v1/titles/'+encodeURIComponent(c.slug)+'/episodes?season='+n)
+            .then(function(res){return res.json();}).then(function(page){
+              return {season_number:n,episodes:page.data.filter(function(ep){return +ep.season===n;})};
+            });
+        })).then(done).catch(function(){done(null);});
+      });
+      found=usable(seasonRows(pages));
+    }
+    return found||null;
   }
   function attach(e){
     if(!e||e.type!=='complite'||!e.data||!e.data.movie||!e.object||!e.object.activity)return;
@@ -862,14 +935,13 @@
     bell.on('hover:enter click',function(){
       if(Date.now()-last<300)return;
       last=Date.now();
-      var prev=L.Controller.enabled().name;
-      audioMenu(c,function(){L.Controller.toggle(prev);if(L.Controller.collectionFocus)L.Controller.collectionFocus(bell[0],root);});
+      openMenu(true);
     });
     var line=$('<div class="sync12-line" style="font-size:1.06em;font-weight:500;line-height:1.4;margin:.55em 0;color:#fff;text-shadow:0 1px 4px #000"></div>');
     var rating=root.find('.full-start-new__rate-line,.full-start__rate-line').first();
     if(rating.length)line.insertAfter(rating);else line.insertBefore(bar);
-    var ctx=panel={c:c,root:root,button:button,draw:draw},last=0;
-    button.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();cardMenu(ctx);}});
+    var ctx=panel={c:c,root:root,button:button,draw:draw,open:openMenu},last=0,pending,waiting;
+    button.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();openMenu(false);}});
     function draw(){
       var info=summary(c),active=status(c),name=states[active]||'Без статусу';
       var parts=[(active?'✓  ':'◐  ')+name],key=cardKey(c);
@@ -901,14 +973,26 @@
     if(setting('ua_audio'))[1500,5000,15000].forEach(function(ms){setTimeout(function(){
       if(panel===ctx&&document.body.contains(button[0]))inspectVoices(ctx);
     },ms);});
-    if(series(c)&&!summary(c).all.length&&L.Api&&L.Api.seasons&&c.number_of_seasons>0&&c.number_of_seasons<=30){
-      var ids=[];for(var s=1;s<=c.number_of_seasons;s++)ids.push(s);
-      try{L.Api.seasons(c,ids,function(data){
-        if(!data||ctx!==panel)return;
-        ctx.c=c=Object.assign({},c,{seasons:ids.map(function(n){return data[n];}).filter(Boolean)});
-        ready();
-      });}catch(ignore){}
+    function load(){
+      if(!pending)pending=loadEpisodes(c,e.data.episodes).catch(function(){return null;}).then(function(data){
+        pending=null;
+        if(data&&panel===ctx){ctx.c=c=data;ready();}
+      });
+      return pending;
     }
+    function openMenu(audio){
+      if(waiting)return;
+      var prev=L.Controller.enabled().name,owner=profile();
+      function show(){
+        waiting=false;
+        if(panel!==ctx||profile()!==owner||!document.body.contains(button[0])||L.Controller.enabled().name!==prev)return;
+        if(!audio)return cardMenu(ctx);
+        audioMenu(c,function(){L.Controller.toggle(prev);if(L.Controller.collectionFocus)L.Controller.collectionFocus(bell[0],root);});
+      }
+      if(!series(c)||summary(c).all.length)return show();
+      waiting=true;note('Завантажую серії…');load().then(show);
+    }
+    if(series(c)&&!summary(c).all.length)load();
   }
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
