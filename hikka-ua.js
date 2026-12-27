@@ -170,10 +170,32 @@
       if(job.cancel)job.cancel();
     });
   }
+  // Lampa can carry an earlier activity ID/source alongside the selected catalogue card.
+  function posterSlug(c){
+    if(!c||typeof c!=='object')return '';
+    if(/^hua_/.test(c.id||''))return slugOf({id:c.id});
+    var slug=c.slug&&slugOf(c),preview=slug&&previews.get(slug);
+    if(preview&&c.mal_id&&String(preview.mal_id)===String(c.mal_id))return slug;
+    return c.source===source&&slug?slug:'';
+  }
+  function bindPoster(p){
+    var selected=p.card||p.movie;
+    var slug=posterSlug(selected);
+    if(!slug&&(!selected||!selected.id)&&/^hua_/.test(p.id||''))slug=slugOf({id:p.id});
+    if(!slug)return;
+    var preview=previews.get(slug);
+    p.source=source;
+    p.id='hua_'+slug;
+    p.slug=slug;
+    var c=posterSlug(selected)?selected:preview;
+    if(c)p.method=c.method||(c.name||c.media_type==='tv'?'tv':'movie');
+  }
   function full(p,ok,fail){
     var selected=p.card||p.movie||p;
-    var slug=/^hua_/.test(p.id||'')?slugOf({id:p.id}):slugOf(selected)||slugOf(p);
-    var preview=previews.get(slug),original=Object.assign({},preview||{});
+    var slug=posterSlug(selected)||(/^hua_/.test(p.id||'')?slugOf({id:p.id}):slugOf(selected)||slugOf(p));
+    var preview=previews.get(slug);
+    if(preview&&selected&&preview.mal_id&&selected.mal_id&&String(preview.mal_id)!==String(selected.mal_id))preview=null;
+    var original=Object.assign({},preview||{});
     if(selected&&typeof selected==='object'&&!(selected===p&&preview)&&(!slugOf(selected)||slugOf(selected)===slug)){
       Object.keys(selected).forEach(function(k){
         if(selected[k]!=null&&selected[k]!==''&&k!=='activity'&&k!=='card'&&k!=='movie')original[k]=selected[k];
@@ -226,7 +248,7 @@
       if(!opening.has(job))return;
       if(slug&&(original.title||original.name)){
         // Do not cache partial metadata. Retry details when the card is reopened.
-        var copy=Object.assign({genres:[],overview:''},original,{source:source,slug:slug,id:original.id||'hua_'+slug});
+        var copy=Object.assign({genres:[],overview:''},original,{source:source,slug:slug,id:'hua_'+slug});
         if(copy.seasons)copy.seasons=rows(copy.seasons);
         return show(copy);
       }
@@ -240,6 +262,10 @@
     }
     request({action:'details',slug:slug},job).then(function(a){
       if(!opening.has(job))return;
+      if(original.mal_id&&a.mal_id&&String(original.mal_id)!==String(a.mal_id)){
+        cache.delete(JSON.stringify({action:'details',slug:slug}));
+        return fallback(Error('Ідентифікатор MAL не збігається з постером'));
+      }
       var merged=Object.assign({},a);
       if(!str(a.title_ua||a.title_en||a.title_ja).trim())merged.title_ua=original.title||original.name;
       if(!merged.title_en&&!merged.title_ja)merged.title_en=original.original_name||original.original_title;
@@ -354,7 +380,9 @@
       field:{name:'Каталог через підключений Sync Worker',description:'Для акаунта потрібен Worker із секретом HIKKA_TOKEN.'},
       onChange:function(){cache.clear();}});
     L.Listener.follow('activity',function(e){
-      if(e&&e.type==='destroy'&&e.object)cancelFull(e.object);
+      if(!e||!e.object)return;
+      if(e.type==='init'&&(e.component||e.object.component)==='full')bindPoster(e.object);
+      if(e.type==='destroy')cancelFull(e.object);
     });
     L.Listener.follow('full',function(e){
       var c=e.data&&e.data.movie;
