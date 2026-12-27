@@ -2957,19 +2957,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function uaTerm(t){
     return String(t||'').replace(/\s*[-–—:,(]*\s*(?:\d+(?:st|nd|rd|th)?\s*(?:сезон|season)|(?:сезон|season)\s*\d+)\s*\)?$/i,'').trim()||t;
   }
-  function openUaSite(url){
-    try{
-      if(window.AndroidJS&&typeof window.AndroidJS.openBrowser==='function'){
-        if(window.AndroidJS.openBrowser(url)!==false)return true;
-      }
-    }catch(ignore){}
-    try{
-      var tab=window.open('about:blank','_blank');
-      if(tab){tab.opener=null;tab.location.replace(url);return true;}
-    }catch(ignore){}
-    Lampa.Noty.show('Не вдалося відкрити браузер · uakino.best');
-    return false;
-  }
   function uaSearchUrl(term){
     return 'https://uakino.best/index.php?do=search&subaction=search&story='+encodeURIComponent(term);
   }
@@ -3301,9 +3288,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       field:{name:'Підключення',description:'auto — HAOS на цьому ж хості або напряму. direct — напряму. Можна вказати адресу власного UA Local із портом. Після зміни перезапустіть Lampa.'}});
     api.addParam({component:'ua_local',param:{name:'ual_auto_voices',type:'trigger',default:autoVoices},
       field:{name:'Автопошук озвучок',description:'Шукати під час відкриття картки. Після зміни перезапустіть Lampa.'}});
-    api.addParam({component:'ua_local',param:{name:'ual_ua_login',type:'button'},
-      field:{name:'UAKino · Вхід на сайті ↗',description:'Відкрийте uakino.best, пройдіть перевірку й увійдіть у браузері. Сесія залишається в браузері.'},
-      onChange:function(){openUaSite('https://uakino.best/');}});
     api.addParam({component:'ua_local',param:{name:'ual_tmdb_titles',type:'trigger',default:true},
       field:{name:'Назви з TMDB',description:'Використовувати переклади й альтернативні назви під час повного пошуку.'}});
     UAKinoLib.SOURCES.forEach(function(src){
@@ -3636,7 +3620,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function live(){return document.body.contains(strip[0]);}
     if(previousReset)previousReset();
     function cleanup(){
-      stopReturn();
       clearTimeout(autoTimer);
       fullQueued=false;
       resetCard();
@@ -4030,76 +4013,26 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(!loading&&checks[src.id]==='Перевірка збігів…')return 'Збіги не підтверджено';
       return checks[src.id]||'Не перевірено';
     }
-    // The browser owns its session. On return, try an ordinary Lampa search once.
-    var away=false,returnTimer,retryQueued=false,onlyUa=false,loginButton;
-    function stopReturn(){
-      clearTimeout(returnTimer);
-      away=false;
-      retryQueued=false;
-      window.removeEventListener('blur',leaveApp);
-      window.removeEventListener('focus',resumeApp);
-      document.removeEventListener('visibilitychange',visibility);
-      if(Lampa.Listener.remove)Lampa.Listener.remove('activity',onLeaveCard);
-    }
-    function onLeaveCard(event){
-      if(event&&event.type==='destroy'&&event.object===e.object)stopReturn();
-    }
-    function leaveApp(){away=true;}
-    function visibility(){if(document.hidden)leaveApp();else resumeApp();}
-    function resumeApp(){
-      if(!away||document.hidden)return;
-      stopReturn();
-      retryUa();
-    }
-    function watchReturn(){
-      stopReturn();
-      window.addEventListener('blur',leaveApp);
-      window.addEventListener('focus',resumeApp);
-      document.addEventListener('visibilitychange',visibility);
-      if(Lampa.Listener.remove)Lampa.Listener.follow('activity',onLeaveCard);
-      returnTimer=setTimeout(stopReturn,600000);
-    }
-    function retryUa(){
-      if(!live()||!start[0].getClientRects().length)return;
-      if(loading){
-        if(!onlyUa)retryQueued=true;
-        return;
-      }
-      searching=null;
-      begin(false,true);
-    }
-    function visitUa(url){
-      watchReturn();
-      if(!openUaSite(url)){stopReturn();return;}
-      report.text('UAKino · Поверніться кнопкою «Назад». Якщо пошук не відновиться, виберіть «Стан джерел» → «Повторити пошук у Lampa».');
-    }
     function showReport(){
       if(!live())return;
       var ua=UAKinoLib.SOURCES.find(function(s){return s.id==='uakino';});
       if(!ua)return;
-      var state=stateOf(ua);
-      var blocked=state==='Доступ обмежено (403)';
-      report.text(activeSources.indexOf(ua)<0?'':'UAKino · '+state+
-        (blocked?(onlyUa?' · Сесія браузера може бути недоступна в Lampa':' · Виберіть «Вхід UAKino»'):''));
-      if(blocked&&!loginButton){
-        loginButton=enter($('<div class="full-start__button selector ual-login" role="button"><span>Вхід UAKino ↗</span></div>').insertAfter(btn),function(el){
-          returnTo=el;
-          visitUa('https://uakino.best/');
-        });
-        if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(loginButton);
-      }
+      report.text(activeSources.indexOf(ua)<0?'':'UAKino · '+stateOf(ua));
       if(statusButton)return;
       statusButton=enter($('<div class="full-start__button selector ual-status"><span>Стан джерел</span></div>').insertAfter(btn),function(el){
         returnTo=el;
         var labels=UAKinoLib.SOURCES.map(function(s){return s.name+' · '+stateOf(s);});
-        if(activeSources.indexOf(ua)>=0)labels.unshift('UAKino · Відкрити пошук у браузері ↗','UAKino · Повторити пошук у Lampa','UAKino · Вхід на сайті ↗');
+        if(activeSources.indexOf(ua)>=0)labels.unshift('UAKino · Відкрити пошук у браузері ↗');
         menu('Стан джерел',labels,function(i){
-          if(i>2||activeSources.indexOf(ua)<0)return close();
-          if(i===1){close();stopReturn();retryUa();return;}
-          var url=i===2?'https://uakino.best/':uaSearchUrl(query.serial?uaTerm(searchQuery.title):searchQuery.title);
+          if(i||activeSources.indexOf(ua)<0)return close();
+          var url=uaSearchUrl(query.serial?uaTerm(searchQuery.title):searchQuery.title);
           close();
-          if(i===2||stateOf(ua)==='Доступ обмежено (403)')visitUa(url);
-          else openUaSite(url);
+          try{
+            if(window.AndroidJS&&typeof window.AndroidJS.openBrowser==='function')return window.AndroidJS.openBrowser(url);
+            var tab=window.open(url,'_blank');
+            if(tab){tab.opener=null;return;}
+          }catch(ignore){}
+          Lampa.Noty.show('Відкрийте у браузері '+url);
         },close);
       });
       if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(statusButton);
@@ -4350,7 +4283,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         opt.attr('aria-pressed',String(s===current.season));
       });
-      if(fromCard)container.find('.ual-pending').text(loading?(onlyUa?' · Пошук UAKino…':light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
+      if(fromCard)container.find('.ual-pending').text(loading?(light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
       else{
         var sources=container.find('.ual-sources'),counts=Object.create(null);
         groups[current.label].forEach(function(g){
@@ -4396,7 +4329,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       redraw(strip,true);
       strip.find('.selector').not('.ual-tracked').addClass('ual-tracked').on('hover:focus.ual focus.ual',function(){cardFocus(this);});
       followCard();
-      if(returnTo!==btn[0]&&(!loginButton||returnTo!==loginButton[0])&&(!statusButton||returnTo!==statusButton[0])&&(!webButton||returnTo!==webButton[0])&&(!strip[0].contains(returnTo)||$(returnTo).hasClass('ual-voice')))returnTo=strip.find('.ual-voice[aria-pressed=true]')[0];
+      if(returnTo!==btn[0]&&(!statusButton||returnTo!==statusButton[0])&&(!webButton||returnTo!==webButton[0])&&(!strip[0].contains(returnTo)||$(returnTo).hasClass('ual-voice')))returnTo=strip.find('.ual-voice[aria-pressed=true]')[0];
     }
     function refresh(){
       if(!live()||!current)return;
@@ -4545,30 +4478,25 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         },function(){grid('episode',n);});
       }
     }
-    function begin(quick,uaRetry){
+    function begin(quick){
       if(searching)return searching;
-      onlyUa=!!uaRetry;
       light=!!quick;
       var sources=light?activeSources.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron';}):activeSources;
-      if(onlyUa)sources=sources.filter(function(src){return src.id==='uakino';});
       // Reuse a verified KinoStrain result when expanding the quick search.
       var haveKino=pages.some(function(page){return page.hit.src.id==='kinostrain';});
       sources=sources.filter(function(x){return x.id!=='kinostrain'||!haveKino;});
       sources.sort(function(a,b){return Number(b.id==='kinostrain')-Number(a.id==='kinostrain');});
       loading=true;
-      if(onlyUa){
-        checks.uakino='Повторний пошук…';
-        report.text('UAKino · Повторний пошук…');
-      }else if(!quick){
+      if(!quick){
         checks=Object.create(null);
         report.text('');
       }
-      var retry=quick||onlyUa?[]:alternates.slice(),scheduled=Object.create(null);
-      var metadata=quick||onlyUa||!sources.length?Promise.resolve():optional(function(){
+      var retry=quick?[]:alternates.slice(),scheduled=Object.create(null);
+      var metadata=quick||!sources.length?Promise.resolve():optional(function(){
         return titleInfo(movie,query.serial);
       },2000,null).then(useTitles).catch(function(){searchQuery=query;});
       pages.forEach(function(page){scheduled[pageKey(page)]=true;});
-      if(!onlyUa)alternates=[];
+      alternates=[];
       showSearch();
       var queue=[],busy=0,pending=sources.length,ready;
       searching=new Promise(function(resolve){ready=resolve;});
@@ -4598,14 +4526,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(outstanding){drain=pump;return;}
         light=false;
         loading=false;
-        if(retryQueued){
-          retryQueued=false;
-          searching=null;
-          if(live()&&start[0].getClientRects().length){
-            begin(false,true).then(ready);
-            return;
-          }
-        }
         if(fullQueued){
           fullQueued=false;
           searching=null;
@@ -4669,7 +4589,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var full=!light||fullQueued;
       fullButton.attr('aria-busy',String(full));
       if(current)paintCard();
-      else strip.text(onlyUa?'UA Local · Повторний пошук UAKino…':full?'UA Local · Пошук у всіх джерелах…':'UA Local · Пошук озвучок…');
+      else strip.text(full?'UA Local · Пошук у всіх джерелах…':'UA Local · Пошук озвучок…');
     }
     // Expand a running quick scan once. Only explicit voice or UA Local actions open a menu.
     enter(fullButton,function(){
