@@ -122,7 +122,12 @@
         repaint();
       }
       var present=(F.check(c)||{})[tag];
-      if(r.deleted){if(present&&F.remove)F.remove(tag,c);}
+      if(r.deleted){
+        if(present&&F.remove){
+          F.remove(tag,c);
+          if(states[tag]&&!status(c))S.set(cardKey(c)+'_cleared',true);
+        }
+      }
       else if(states[tag]&&setting('exclusive')&&F.remove){
         var winner=tag,stamp=r.updated;
         Object.keys(states).forEach(function(other){
@@ -131,11 +136,13 @@
             stamp=entry.updated;winner=other;
           }
         });
-        if(winner===tag&&!present)F.add(tag,c);
+
         var flags=F.check(c)||{};
         Object.keys(states).forEach(function(other){
           if(other!==winner&&flags[other])F.remove(other,c);
         });
+        if(!(F.check(c)||{})[winner])F.add(winner,c);
+        S.set(cardKey(c)+'_cleared',false);
       }else if(!present)F.add(tag,c);
     }
   }
@@ -231,14 +238,16 @@
   function change(c,tag){
     if(!c||!c.id||!F||!F.check||!F.remove)return;
     var flags=F.check(c)||{};
-    if(tag&&!flags[tag])F.add(tag,c);
-    if(!tag||setting('exclusive'))Object.keys(states).forEach(function(other){
-      if(other!==tag&&flags[other])F.remove(other,c);
+    S.set(cardKey(c)+'_cleared',!tag);
+    Object.keys(states).forEach(function(other){
+      var replace=!tag||setting('exclusive')||tag==='viewed'&&other==='look';
+      if(replace&&other!==tag&&flags[other])F.remove(other,c);
     });
     if(tag==='viewed'){
       if(flags.like&&!setting('keep_like'))F.remove('like',c);
       if(flags.book&&!setting('keep_book'))F.remove('book',c);
     }
+    if(tag&&!(F.check(c)||{})[tag])F.add(tag,c);
     repaint();
   }
   function afterStatus(c,tag){
@@ -507,6 +516,7 @@
         if(u.flags[tag]&&!flags[tag])F.add(tag,c);
         else if(!u.flags[tag]&&flags[tag])F.remove(tag,c);
       });
+      S.set(u.key+'_cleared',!Object.keys(states).some(function(t){return u.flags[t];}));
       S.set(u.key+'_date',u.date);undoEntry=null;
     }finally{
       undoing=false;manualBatch=false;
@@ -701,6 +711,14 @@
         raw&&(raw.air_date>today||raw.episodes&&raw.episodes.length&&raw.episodes.every(function(ep){return ep.air_date>today;})));
     });
   }
+  function allAvailable(c,info){
+    return !!info.all.length&&!info.next&&onlySeason(c,info.rows.find(function(r){return r.episodes.length;}));
+  }
+  function reconcileFinished(c,info){
+    var current=status(c);
+    if(!setting('auto')||!setting('series')||!allAvailable(c,info))return;
+    if(current==='look'||(!current&&!S.get(cardKey(c)+'_cleared',false)))change(c,'viewed');
+  }
   function mark(c,points,on,whole){
     snapshot(c,points.filter(function(p){return p.done!==on;}));
     batchDevice=read(profile());manualBatch=true;
@@ -721,9 +739,8 @@
     S.set(cardKey(c)+'_date',Date.now());
     if(on&&whole){
       change(c,'viewed');
-      if(F.check(c).look&&F.check(c).viewed)F.remove('look',c);
     }
-    else if(setting('auto')&&setting('series'))change(c,ended(c)&&info.complete?'viewed':info.count||on?'look':'');
+    else if(setting('auto')&&setting('series'))change(c,allAvailable(c,info)?'viewed':info.count||on?'look':'');
     else if(!on&&status(c)==='viewed')change(c,'look');
     if(on&&whole)S.set(cardKey(c)+'_total',info.all.length);
     repaint();
@@ -757,7 +774,7 @@
     var ep=point(p.c,p.s,p.n);
     T.update(Object.assign({hash:ep.hash,time:e.current,duration:e.duration,percent:e.current*100/e.duration},ep.link||{}));
     var info=summary(p.c);
-    if(ended(p.c)&&info.complete)change(p.c,'viewed');
+    if(allAvailable(p.c,info))change(p.c,'viewed');
     else if(status(p.c)!=='viewed')change(p.c,'look');
     repaint();
   }
@@ -976,11 +993,7 @@
       if(series(c)){
         var info=summary(c),key=cardKey(c)+'_total',previous=+S.get(key,0);
         if(previous&&info.all.length>previous&&info.next&&status(c)==='viewed'&&setting('auto')&&setting('series'))change(c,'look');
-        if(info.all.length&&!info.next&&status(c)==='look'&&setting('auto')&&setting('series')&&
-           onlySeason(c,info.rows.find(function(r){return r.episodes.length;}))){
-          change(c,'viewed');
-          if(F.check(c).look&&F.check(c).viewed)F.remove('look',c);
-        }
+        reconcileFinished(c,info);
         if(info.all.length)S.set(key,info.all.length);
       }
       draw();
@@ -1034,7 +1047,9 @@
     if(e.where!=='history')calendarSoon();
     if(type==='remove'&&F.full)c=(F.full().card||[]).find(function(x){return String(x.id)===String(c.id);})||c;
     if(states[e.where]&&F.remove){
+      if(type==='remove'&&!status(c))S.set(cardKey(c)+'_cleared',true);
       if(type!=='remove'){
+        S.set(cardKey(c)+'_cleared',false);
         S.set(cardKey(c)+'_last',e.where);
         S.set(cardKey(c)+'_date',Date.now());
         if(!undoing)afterStatus(c,e.where);
