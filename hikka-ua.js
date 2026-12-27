@@ -14,7 +14,7 @@
       if(d&&/^https:\/\/[\w.-]+(?::\d+)?\/?$/.test(d.url)&&/^[a-f0-9]{64}$/.test(d.token))return d;
     }catch(ignore){}
   }
-  function send(q,d){
+  function send(q,d,job){
     var privateCall=['library','me','watch','save'].indexOf(q.action)>=0;
     if(privateCall&&!d)return Promise.reject(Error('Підключіть Sync і налаштуйте Worker'));
     var use=d&&(privateCall||S.get('hua_relay',true)!==false);
@@ -27,42 +27,63 @@
       }else url+='anime/'+encodeURIComponent(q.slug)+(q.action==='details'?'':'/'+q.action);
       if(q.action!=='details')url+='?page='+(q.page||1)+'&size=20';
     }
-    return new Promise(function(resolve,reject){
+    var limit=q.action==='details'?8000:use?16000:12000;
+    var net,x,timer,stop;
+    var result=new Promise(function(resolve,reject){
       function fail(){reject(Error(use?'Перевірте Worker і доступ до Hikka':'API недоступний · спробуйте через Sync Worker'));}
+      // Android may never call either callback. Always release the queue independently.
+      stop=function(){
+        fail();
+        if(net&&net.clear)net.clear();
+        if(x&&x.abort)x.abort();
+      };
+      if(job)job.cancel=stop;
+      timer=setTimeout(stop,limit);
       function ok(data){
-        try{if(typeof data==='string')data=JSON.parse(data);if(!data||data.error)return fail();resolve(data);}catch(e){fail();}
+        try{
+          if(typeof data==='string')data=JSON.parse(data);
+          if(!data||data.error||q.action==='details'&&data.slug!==q.slug)return fail();
+          resolve(data);
+        }catch(e){fail();}
       }
       if(!use&&window.AndroidJS&&L.Reguest){
-        var net=new L.Reguest();net.timeout(12000);
+        net=new L.Reguest();net.timeout(limit);
         return net.native(url,ok,fail,body||false,{headers:headers,dataType:'json',contentType:'application/json'});
       }
-      var x=new XMLHttpRequest();x.open(body?'POST':'GET',url,true);x.timeout=16000;
+      x=new XMLHttpRequest();x.open(body?'POST':'GET',url,true);x.timeout=limit;
       Object.keys(headers).forEach(function(k){if(body)x.setRequestHeader(k,headers[k]);});
       x.onload=function(){if(x.status===200)ok(x.responseText);else if(use&&x.status===403)reject(Error('Перевірте HIKKA_TOKEN і прив’язку Sync'));else fail();};
-      x.onerror=x.ontimeout=fail;x.send(body||null);
+      x.onerror=x.ontimeout=x.onabort=fail;x.send(body||null);
     });
+    function finish(){clearTimeout(timer);if(job)job.cancel=null;}
+    result.then(finish,finish);
+    return result;
   }
-  function request(q){
+  function request(q,job){
     var d=device(),key=JSON.stringify(q),shared=['catalog','schedule','details','episodes','franchise','recommendations'].includes(q.action);
     if(shared&&cache.has(key)&&cache.get(key).until>Date.now())return Promise.resolve(cache.get(key).value);
-    if(shared&&pending.has(key))return pending.get(key);
-    var run=tail.then(function(){
+    // A visible card must not wait behind catalog, calendar or Sync jobs.
+    if(!job&&shared&&pending.has(key))return pending.get(key);
+    var run=job?send(q,d,job):tail.then(function(){
       if(d&&(!device()||device().token!==d.token))throw Error('Профіль змінено');
       return send(q,d);
     });
-    tail=run.then(function(){},function(){});
+    if(!job)tail=run.then(function(){},function(){});
     if(shared){
-      pending.set(key,run);
+      if(!job)pending.set(key,run);
       run.then(function(value){
-        pending.delete(key);
+        if(!job)pending.delete(key);
         if(cache.size>=25)cache.delete(cache.keys().next().value);
         cache.set(key,{value:value,until:Date.now()+300000});
-      },function(){pending.delete(key);});
+      },function(){if(!job)pending.delete(key);});
     }
     return run;
   }
   function str(v){return String(v||'').replace(/<[^>]*>/g,'').replace(/[<>]/g,'').trim();}
-  function date(t){return t>0?new Date(t*1000).toISOString().slice(0,10):'';}
+  function date(t){return t>0&&t<253402300800?new Date(t*1000).toISOString().slice(0,10):'';}
+  function rows(value){
+    return Array.isArray(value)?value.filter(function(v){return v&&typeof v==='object';}):[];
+  }
   function card(a){
     var title=str(a.title_ua||a.title_en||a.title_ja||a.slug),orig=str(a.title_en||a.title_ja||title);
     var film=a.media_type==='movie',start=date(a.start_date)||String(a.year||'');
@@ -70,7 +91,7 @@
       method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:['JP'],
       year:a.year,release_year:String(a.year||''),vote_average:Number(a.score||a.native_score||0),
       poster:a.image,img:a.image,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
-      genres:(a.genres||[]).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
+      genres:rows(a.genres).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
       status:({finished:'Ended',ongoing:'Returning Series',announced:'Planned',discontinued:'Canceled'})[a.status]||a.status};
     if(a.translated_ua)c.quality='UA';
     if(film)c.release_date=start;
@@ -80,7 +101,7 @@
       Object.assign(c,{name:title,original_name:orig,first_air_date:start,number_of_seasons:1,number_of_episodes:total,
         episodes_released:n,seasons:[{season_number:1,episode_count:n,name:'Сезон 1'}]});
       if(n)c.last_episode_to_air={season_number:1,episode_number:n};
-      var upcoming=(a.schedule||[]).filter(function(x){return x.airing_at*1000>Date.now();}).sort(function(x,y){return x.airing_at-y.airing_at;})[0];
+      var upcoming=rows(a.schedule).filter(function(x){return x.airing_at*1000>Date.now();}).sort(function(x,y){return x.airing_at-y.airing_at;})[0];
       if(upcoming)c.next_episode_to_air={season_number:1,episode_number:upcoming.episode,air_date:date(upcoming.airing_at)};
     }
     return c;
@@ -96,7 +117,7 @@
     else if(p.huaType)filter.media_type=[p.huaType];
     request({action:action,page:page,filter:filter,slug:p.slug}).then(function(data){
       var seen=new Set(),results=[];
-      (data.list||[]).forEach(function(row){
+      rows(data.list).forEach(function(row){
         var a=row.anime||row;if(!a.slug||seen.has(a.slug))return;
         seen.add(a.slug);var c=card(a);
         if(row.airing_at)c.promo=date(row.airing_at)+' · Серія '+row.episode;
@@ -117,20 +138,50 @@
     next(ok,fail);return next;
   }
   function slugOf(c){return c.slug||String(c.id||'').replace(/^hua_/,'');}
+  var opening=new Set();
+  function cancelFull(owner){
+    opening.forEach(function(job){
+      if(owner&&job.owner!==owner)return;
+      opening.delete(job);
+      if(job.cancel)job.cancel();
+    });
+  }
   function full(p,ok,fail){
-    var slug=slugOf(p.card||p);
-    request({action:'details',slug:slug}).then(function(data){
-      var movie=card(data);
-      ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
-        collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
-    },function(e){note(e.message);if(fail)fail(e);});
+    var original=p.card||p,slug=slugOf(original)||slugOf(p),job={owner:p};
+    cancelFull(p);
+    opening.add(job);
+    function error(e){
+      if(fail)fail(e);
+      else if(L.Noty)note(e.message);
+    }
+    function show(movie){
+      if(!opening.delete(job))return;
+      try{
+        ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
+          collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
+      }catch(e){error(e);}
+    }
+    function fallback(e){
+      if(!opening.has(job))return;
+      if(slug&&(original.title||original.name)){
+        // Do not cache partial metadata. Retry details when the card is reopened.
+        var copy=Object.assign({genres:[],overview:''},original,{source:source,slug:slug,id:original.id||'hua_'+slug});
+        copy.genres=rows(copy.genres);
+        if(copy.seasons)copy.seasons=rows(copy.seasons);
+        return show(copy);
+      }
+      opening.delete(job);
+      error(e);
+    }
+    if(!slug)return fallback(Error('Немає ідентифікатора Hikka'));
+    request({action:'details',slug:slug},job).then(card).then(show,fallback);
   }
   function seasons(c,ids,done){
     if(!ids.map(Number).includes(1))return done({});
     var list=[],slug=slugOf(c);
     function page(n){
       request({action:'episodes',slug:slug,page:n}).then(function(data){
-        (data.list||[]).forEach(function(x){
+        rows(data.list).forEach(function(x){
           if(+x.index>0)list.push({episode_number:+x.index,season_number:1,air_date:date(x.aired),name:str(x.title_ua||x.title_en||'Серія '+x.index)});
         });
         if(data.pagination&&n<data.pagination.pages&&n<100)return page(n+1);
@@ -194,7 +245,7 @@
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
     var provider={main:feed,category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
-      clear:function(){},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
+      clear:function(){cancelFull();},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
     L.Api.sources[source]=provider;
     var choices=L.Params.values.source||{tmdb:'TMDB'};
     choices[source]='Hikka UA';L.Params.select('source',choices,(L.Params.defaults||{}).source||'tmdb');
@@ -217,6 +268,9 @@
     A.addParam({component:source,param:{name:'hua_relay',type:'trigger',default:true},
       field:{name:'Каталог через підключений Sync Worker',description:'Для акаунта потрібен Worker із секретом HIKKA_TOKEN.'},
       onChange:function(){cache.clear();}});
+    L.Listener.follow('activity',function(e){
+      if(e&&e.type==='destroy'&&e.object)cancelFull(e.object);
+    });
     L.Listener.follow('full',function(e){
       var c=e.data&&e.data.movie;
       if(e.type!=='complite'||!c||c.source!==source||!e.object||!e.object.activity)return;
@@ -230,7 +284,7 @@
   async function release(c,future){
     var a=await request({action:'details',slug:slugOf(c)});
     var n=+a.episodes_released,latest;
-    (a.schedule||[]).forEach(function(x){
+    rows(a.schedule).forEach(function(x){
       if(!(x.episode>0&&x.airing_at>0))return;
       var ep={season_number:1,episode_number:+x.episode,air_date:date(x.airing_at)};
       if(x.airing_at*1000>Date.now()){if(future)future(ep);}
@@ -238,9 +292,9 @@
     });
     if(!latest&&n>0){
       var page=await request({action:'episodes',slug:a.slug,page:1});
-      var first=(page.list||[])[0],number=first&&+first.index===1?Math.ceil(n/20):1;
+      var first=rows(page.list)[0],number=first&&+first.index===1?Math.ceil(n/20):1;
       if(number>1)page=await request({action:'episodes',slug:a.slug,page:number});
-      var item=(page.list||[]).find(function(e){return +e.index===n&&e.aired>0&&e.aired*1000<=Date.now();});
+      var item=rows(page.list).find(function(e){return +e.index===n&&e.aired>0&&e.aired*1000<=Date.now();});
       if(item)latest={season_number:1,episode_number:n,air_date:date(item.aired)};
     }
     return latest?{name:c.name,slug:a.slug,provider:'Hikka UA',last_episode_to_air:latest}:null;
