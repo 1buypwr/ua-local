@@ -1,4 +1,4 @@
-/* TV test 2 | UA Local 1.9.2 | Lampa NextGen | GitHub Pages */
+/* ua-local_v2 1.9.2 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -2572,7 +2572,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     ['simpsons','SimpsonsUA','simpsonsua.tv','#dle-content .movie_item','a','img'],
     ['animeon','AnimeON','animeon.club'],
     ['coani','Coani','coani.net'],
-    ['kinostrain','Kinostrain','kinostrain.com'],
+    ['kinostrain','KinoStrain','kinostrain.com'],
     ['unimay','Unimay','api.unimay.media']
   ];
   extraSites.forEach(function(d){
@@ -2997,7 +2997,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(id==='kinostrain')return json('https://api.kinostrain.com/api/search?q='+key+'&limit=10').then(function(v){
         return (v.data||[]).map(function(r){
           var p=page(r.name,r.type==='movie'?'/movie-'+enc(r.slug):'/'+enc(r.slug)+'/season-'+(r.firstReadySeason&&r.firstReadySeason.number||1),r.originalName,r.yearStart);
-          p.type=r.type==='movie'?'film':'serial';p.imdb=r.imdbId;p.tmdb=r.tmdbId;return p;
+          p.type=r.type==='movie'?'film':'serial';p.imdb=r.imdbId;p.tmdb=r.tmdbId;if(p.type==='serial')p.season=r.firstReadySeason&&r.firstReadySeason.number||1;return p;
         });
       });
       if(id==='simpsons')return Promise.all(['','page/2/'].map(function(end){
@@ -3204,7 +3204,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function settings(){
     var api=Lampa.SettingsApi;
     if(!api||!api.addComponent||!api.addParam)return;
-    api.addComponent({component:'ua_local',name:'UA Local',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9z"/></svg>'});
+    api.addComponent({component:'ua_local',name:'ua-local_v2',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9z"/></svg>'});
     api.addParam({component:'ua_local',param:{name:'ual_transport',type:'input',values:'',default:mode},
       field:{name:'Підключення',description:'auto — HAOS на цьому ж хості або напряму. direct — напряму. Можна вказати адресу власного UA Local із портом. Після зміни перезапустіть Lampa.'}});
     api.addParam({component:'ua_local',param:{name:'ual_auto_voices',type:'trigger',default:autoVoices},
@@ -3520,7 +3520,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     query.mapping=animeMap(movie,query.serial);
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
     var control=Lampa.Controller;
-    var autoTimer,light=false,automaticCalls=0,outstanding=0,drain;
+    var autoTimer,light=false,automaticCalls=0,otherCalls=0,outstanding=0,drain;
     function live(){return document.body.contains(strip[0]);}
     if(previousReset)previousReset();
     function cleanup(){
@@ -3878,7 +3878,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var detailPages=Object.create(null);
         function fetchSearch(url,options){
           if(!live()||(!usable&&settled))return Promise.reject(new Error('Пошук завершено'));
-          if(light&&automaticCalls++>=6)return Promise.reject(Error('Ліміт автопошуку'));
+          if(light){
+            if(automaticCalls>=6||src.id!=='kinostrain'&&otherCalls>=4)return Promise.reject(Error('Ліміт автопошуку'));
+            automaticCalls++;
+            if(src.id!=='kinostrain')otherCalls++;
+          }
           outstanding++;
           function complete(){
             outstanding--;
@@ -4143,8 +4147,34 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       paintCard();
       if(dialog&&dialog.hasClass('ual-episodes'))redraw(dialog.find('.ual-meta'),false);
     }
+    function addAlternate(row){
+      var p=row.hit.pages[row.j],rank=identity(p);
+      if(rank<0||!p.title||!p.url)return;
+      var cleanTitle=canon(p.title);
+      if(!cleanTitle||/^(?:трейлер|тизер|анонс|реклама|дивитися онлайн|без назви|trailer|teaser|undefined|null)$/.test(cleanTitle))return;
+      if(/(?:^| )(трейлер|тизер|анонс|trailer|teaser)(?: |$)/.test(cleanTitle)&&cleanTitle!==canon(query.title))return;
+      function base(t){
+        var name=canon(t);
+        return query.serial?name.replace(/ (?:сезон|season|s) ?\d+.*$| \d+ сезон.*$/,''):name;
+      }
+      var titles=aliases.concat([canon(query.title)]).filter(Boolean);
+      var exact=[p.title,p.original].some(function(t){
+        return String(t||'').split(/\s+\/\s+/).some(function(v){return titles.indexOf(base(v))>=0;});
+      });
+      if(rank<3&&!exact)return;
+      var season=String(p.season||'');
+      var duplicate=alternates.concat(pages).some(function(other){
+        var q=other.hit.pages[other.j];
+        if(other.hit.src.id!==row.hit.src.id||String(q.season||'')!==season)return false;
+        return q.url===p.url||!!(p.tmdb&&q.tmdb&&String(p.tmdb)===String(q.tmdb))||
+          (canon(q.title)===cleanTitle&&canon(q.original)===canon(p.original)&&String(q.year||'')===String(p.year||''));
+      });
+      if(!duplicate)alternates.push(row);
+    }
     function results(){
-      var entries=alternates.slice();
+      var entries=alternates.slice().sort(function(a,b){
+        return identity(b.hit.pages[b.j])-identity(a.hit.pages[a.j]);
+      });
       function back(){if(current)grid('voice');else close();}
       menu('Інші збіги',entries.map(function(row){
         var p=row.hit.pages[row.j];
@@ -4270,7 +4300,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function begin(quick){
       if(searching)return searching;
       light=!!quick;
-      var sources=light?UAKinoLib.SOURCES.filter(function(x){return x.id==='uaflix'||x.id==='kinotron';}):UAKinoLib.SOURCES;
+      var sources=light?UAKinoLib.SOURCES.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron';}):UAKinoLib.SOURCES;
       loading=true;
       alternates=[];
       strip.text('UA Local · Пошук озвучок…');
@@ -4284,7 +4314,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           accept(page);
           refresh();
           ready(current);
-        },function(){alternates.push(row);}).then(function(){busy--;pump();});
+        },function(err){if(!err||err.message!=='Відео недоступне')addAlternate(row);}).then(function(){busy--;pump();});
       }
       function pump(){
         if(!live()){queue=[];ready(null);return;}
@@ -4310,8 +4340,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }).forEach(function(row){
               var p=row.p,slot=p.mal?'mal'+p.mal:query.serial?String(p.season||''):'';
               var incompatible=identity(p)<0;
-              if(seen[slot]||incompatible||((p.relaxed||p.score!=null&&p.score<70&&!slot)&&identity(p)<2)){
-                alternates.push(row);
+              if(incompatible)return;
+              if(seen[slot]||((p.relaxed||p.score!=null&&p.score<70&&!slot)&&identity(p)<2)){
+                addAlternate(row);
               }else{
                 seen[slot]=true;
                 queue.push(row);
