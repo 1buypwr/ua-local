@@ -691,7 +691,15 @@
     row.results.push.apply(row.results,extra.slice(0,Math.max(0,20-row.results.length)));
   });
   function onlySeason(c,row){
-    return row.s===1&&!(+c.number_of_seasons>1)&&seasons(c).length===1;
+    var rows=seasons(c),last=c.last_episode_to_air,today=new Date().toISOString().slice(0,10);
+    if(+c.number_of_seasons>rows.length&&!(last&&+last.season_number===row.s&&+last.episode_number>0))return false;
+    return rows.some(function(r){return r.s===row.s&&r.episodes.length;})&&rows.every(function(r){
+      if(r.s===row.s)return true;
+      if(r.episodes.length)return r.episodes.every(function(p){return p.done;});
+      var raw=(c.seasons||[]).find(function(x){return +x.season_number===r.s;});
+      return !!(last&&+last.season_number>0&&r.s>+last.season_number||
+        raw&&(raw.air_date>today||raw.episodes&&raw.episodes.length&&raw.episodes.every(function(ep){return ep.air_date>today;})));
+    });
   }
   function mark(c,points,on,whole){
     snapshot(c,points.filter(function(p){return p.done!==on;}));
@@ -711,7 +719,10 @@
     }
     var info=summary(c);
     S.set(cardKey(c)+'_date',Date.now());
-    if(on&&whole)change(c,'viewed');
+    if(on&&whole){
+      change(c,'viewed');
+      if(F.check(c).look&&F.check(c).viewed)F.remove('look',c);
+    }
     else if(setting('auto')&&setting('series'))change(c,ended(c)&&info.complete?'viewed':info.count||on?'look':'');
     else if(!on&&status(c)==='viewed')change(c,'look');
     if(on&&whole)S.set(cardKey(c)+'_total',info.all.length);
@@ -965,6 +976,11 @@
       if(series(c)){
         var info=summary(c),key=cardKey(c)+'_total',previous=+S.get(key,0);
         if(previous&&info.all.length>previous&&info.next&&status(c)==='viewed'&&setting('auto')&&setting('series'))change(c,'look');
+        if(info.all.length&&!info.next&&status(c)==='look'&&setting('auto')&&setting('series')&&
+           onlySeason(c,info.rows.find(function(r){return r.episodes.length;}))){
+          change(c,'viewed');
+          if(F.check(c).look&&F.check(c).viewed)F.remove('look',c);
+        }
         if(info.all.length)S.set(key,info.all.length);
       }
       draw();

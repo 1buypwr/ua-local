@@ -15,6 +15,12 @@ try{
   assert(only(card,{s:1}));
   assert(!only({...card,number_of_seasons:2},{s:1}));
   assert(!only({...card,seasons:[...card.seasons,{season_number:2}]},{s:1}));
+  const sakamoto={number_of_seasons:2,number_of_episodes:23,seasons:[
+    {season_number:1,episode_count:22},{season_number:2,episode_count:1,air_date:'2099-01-18'}]};
+  assert(only(sakamoto,{s:1}));
+  sakamoto.seasons[1].air_date='2020-01-18';
+  assert(!only(sakamoto,{s:1}));
+  assert(only({...sakamoto,last_episode_to_air:{season_number:1,episode_number:22}},{s:1}));
   const DB=await mf.getD1Database('DB');
   await DB.exec(readFileSync('schema.sql','utf8').trim());
   const env={DB,OWNER_ID:'100',WEBHOOK_SECRET:'secret',BOT_TOKEN:'mock'};
