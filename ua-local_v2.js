@@ -3522,18 +3522,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     query.mapping=animeMap(movie,query.serial);
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
     var control=Lampa.Controller;
-    var autoTimer,light=false,automaticCalls=0,otherCalls=0,outstanding=0,drain;
+    var autoTimer,fullQueued=false,light=false,automaticCalls=0,otherCalls=0,outstanding=0,drain;
     function live(){return document.body.contains(strip[0]);}
     if(previousReset)previousReset();
     function cleanup(){
       clearTimeout(autoTimer);
+      fullQueued=false;
       resetCard();
       if(previousReset===cleanup)previousReset=null;
     }
     previousReset=cleanup;
     var fullButton=btn.clone().removeClass('view--ua-local').addClass('ual-full-search');
     fullButton.find('span').text('Усі джерела');
-    if(autoVoices)actions.prepend(fullButton);
+    actions.prepend(fullButton);
     function onCard(){
       if(!live()||!start[0].getClientRects().length)return false;
       var name=control.enabled().name;
@@ -4119,7 +4120,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         opt.attr('aria-pressed',String(s===current.season));
       });
-      if(fromCard)container.find('.ual-pending').text(loading?' · Пошук…':'');
+      if(fromCard)container.find('.ual-pending').text(loading?(light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
       else{
         var sources=container.find('.ual-sources'),counts=Object.create(null);
         groups[current.label].forEach(function(g){
@@ -4326,7 +4327,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var retry=quick?[]:alternates.slice(),scheduled=Object.create(null);
       pages.forEach(function(page){scheduled[pageKey(page)]=true;});
       alternates=[];
-      if(!current)strip.text('UA Local · Пошук озвучок…');
+      showSearch();
       var queue=[],busy=0,pending=sources.length,ready;
       searching=new Promise(function(resolve){ready=resolve;});
       function fetchPage(row){
@@ -4351,6 +4352,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(outstanding){drain=pump;return;}
         light=false;
         loading=false;
+        if(fullQueued){
+          fullQueued=false;
+          searching=null;
+          begin(false).then(ready);
+          return;
+        }
+        fullButton.attr('aria-busy','false');
         if(!current){
           strip.text(webPages.length?'UA Local · Доступно через кнопку «На сайті»':alternates.length?'UA Local · Перевірте інші збіги':quick?'UA Local · Для повного пошуку натисніть «Усі джерела»':'UA Local · Збігів немає');
           searching=null;
@@ -4397,17 +4405,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       return searching;
     }
-    enter(fullButton,function(el){
+    function showSearch(){
+      var full=!light||fullQueued;
+      fullButton.attr('aria-busy',String(full));
+      if(current)paintCard();
+      else strip.text(full?'UA Local · Пошук у всіх джерелах…':'UA Local · Пошук озвучок…');
+    }
+    // Expand a running quick scan once. Only explicit voice or UA Local actions open a menu.
+    enter(fullButton,function(){
       clearTimeout(autoTimer);
-      if(loading)return Lampa.Noty.show('UA Local · Дочекайтеся завершення пошуку');
-      returnTo=el;
+      if(loading){
+        if(light&&!fullQueued){fullQueued=true;showSearch();}
+        return;
+      }
       searching=null;
-      load(begin(false),function(group){
-        if(group)grid('voice');
-        else if(webPages.length)webMenu();
-        else if(alternates.length)results();
-        else close();
-      },close,'Пошук у всіх джерелах');
+      begin(false);
     });
     enter(btn,function(el){
       clearTimeout(autoTimer);
