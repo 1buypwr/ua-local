@@ -1,4 +1,4 @@
-// Sync 1.4.1 — Lampa / Siaivo
+// Sync 1.4.2 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -588,12 +588,31 @@
     });
     return out;
   }
-  function news(done){
+  function startupEnabled(){
+    return setting('auto')&&setting('series')&&setting('startup_series');
+  }
+  function checkRelease(c,ep){
+    if(!startupEnabled()||status(c)!=='viewed'||!ep)return;
+    var key=cardKey(c),marked=+S.get(key+'_date',0);
+    var air=Date.parse(ep.air_date),s=+ep.season_number,n=+ep.episode_number;
+    if(!Number.isFinite(air)||air>Date.now()||!(s>0&&n>0))return;
+    var prev=S.get(key+'_baseline',null);
+    if(!prev||prev.marked!==marked)prev=null;
+    var newer=prev?(s>prev.s||s===prev.s&&n>prev.n):marked>0&&air>marked;
+    if(!prev||newer)S.set(key+'_baseline',{marked:marked,s:s,n:n});
+    if(!newer||point(c,s,n).done)return;
+    change(c,'look');
+    if(!setting('exclusive')&&F.check(c).viewed&&F.check(c).look)F.remove('viewed',c);
+  }
+  function news(done,startup){
+    startup=startup===true;
     var owner=profile(),mode=S.get('sync_news_source','both'),cacheKey=owner+'_releases_'+mode;
     var cache=S.get(cacheKey,{})||{},now=Date.now(),items=tracked();
     var api=L.Api&&L.Api.sources&&L.Api.sources.tmdb,closed=false;
+    if(startup)items=items.filter(function(x){return status(x.c)==='viewed';});
     function finish(){
       if(closed)return;closed=true;
+      if(startup)return;
       if(owner!==profile())return done();
       var results=items.filter(function(item){
         var ep=cache[item.id];
@@ -606,10 +625,10 @@
       done(results.length?{title:'Нові серії моїх серіалів',results:results}:undefined);
     }
     if(!items.length)return finish();
-    var queue=items.filter(function(x){return !cache[x.id]||now-cache[x.id].at>6*3600000;})
+    var queue=items.filter(function(x){return startup||!cache[x.id]||now-cache[x.id].at>6*3600000;})
       .sort(function(a,b){return ((cache[a.id]||{}).at||0)-((cache[b.id]||{}).at||0);});
     var offset=Number(S.get(cacheKey+'_offset',0))||0;
-    if(queue.length>6){
+    if(!startup&&queue.length>6){
       offset%=queue.length;
       queue=queue.slice(offset).concat(queue.slice(0,offset)).slice(0,6);
       S.set(cacheKey+'_offset',offset+6);
@@ -617,6 +636,7 @@
     function put(item,data){
       if(owner!==profile()||!data)return;
       var ep=data.last_episode_to_air,air=Date.parse(ep.air_date);
+      if(startup)checkRelease(item.c,ep);
       var fresh=S.get(cacheKey,{})||{},old=fresh[item.id];
       if(old&&(old.air>air||old.at>now))return;
       fresh[item.id]={at:now,name:data.name,provider:data.provider,slug:data.slug,kb:data.kinobaza_id,
@@ -627,6 +647,7 @@
     var left=queue.length;
     setTimeout(finish,3500);
     function run(){
+      if(startup&&(owner!==profile()||!startupEnabled()))return;
       var item=queue.shift();if(!item)return;
       var completed=false;
       function receive(data){
@@ -1020,5 +1041,10 @@
     if(!playing&&setting('background')&&read(profile()))sync(false);
   },300000);
   param('background','Отримувати зміни кожні 5 хвилин','trigger',null,'Поки програвач закритий');
-  if(setting('startup'))setTimeout(function(){sync(false);},4000);
+  param('startup_series','Перевіряти нові серії при запуску','trigger',null,'Переглянуто → Дивлюся після виходу нової серії. Потрібен автостатус серіалів.');
+  setTimeout(async function(){
+    var owner=profile();
+    try{if(setting('startup'))await sync(false);}
+    finally{if(owner===profile()&&startupEnabled())news(function(){},true);}
+  },4000);
 })(Lampa);
