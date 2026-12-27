@@ -84,6 +84,28 @@
   function rows(value){
     return Array.isArray(value)?value.filter(function(v){return v&&typeof v==='object';}):[];
   }
+  // Each release has a unique slug, even when several seasons share a translated title.
+  function slugOf(c){
+    if(!c)return '';
+    if(typeof c==='string')return c.replace(/^hua_/,'');
+    return String(c.slug||c.id||'').replace(/^hua_/,'');
+  }
+  var previews=new Map();
+  function rememberPreview(c){
+    previews.delete(c.slug);
+    previews.set(c.slug,Object.assign({},c));
+    if(previews.size>100)previews.delete(previews.keys().next().value);
+  }
+  function releaseNumber(c){
+    var values=[c.original_name,c.original_title,c.name,c.title,slugOf(c)];
+    for(var i=0;i<values.length;i++){
+      var value=String(values[i]||'').replace(/[_-]+/g,' ');
+      var m=value.match(/(?:^|[\s:.(])(?:season|сезон|s)\s*0*([1-9]\d?)(?![\da-zа-яіїєґ])/i)||
+        value.match(/(?:^|[\s:.(])0*([1-9]\d?)(?:st|nd|rd|th|\s*й)?\s+(?:season|сезон)(?![a-zа-яіїєґ])/i);
+      if(m)return +m[1];
+    }
+    return 1;
+  }
   function card(a){
     var title=str(a.title_ua||a.title_en||a.title_ja||a.slug),orig=str(a.title_en||a.title_ja||title);
     var film=a.media_type==='movie',start=date(a.start_date)||String(a.year||'');
@@ -104,6 +126,8 @@
       var upcoming=rows(a.schedule).filter(function(x){return x.airing_at*1000>Date.now();}).sort(function(x,y){return x.airing_at-y.airing_at;})[0];
       if(upcoming)c.next_episode_to_air={season_number:1,episode_number:upcoming.episode,air_date:date(upcoming.airing_at)};
     }
+    // Lampa and existing playback marks use local index 1 within this single release.
+    if(!film)c.seasons[0].name='Сезон '+releaseNumber(c);
     return c;
   }
   function decode(q){try{return decodeURIComponent(q||'');}catch(e){return q;}}
@@ -119,7 +143,7 @@
       var seen=new Set(),results=[];
       rows(data.list).forEach(function(row){
         var a=row.anime||row;if(!a.slug||seen.has(a.slug))return;
-        seen.add(a.slug);var c=card(a);
+        seen.add(a.slug);var c=card(a);rememberPreview(c);
         if(row.airing_at)c.promo=date(row.airing_at)+' · Серія '+row.episode;
         if(row.anime&&row.status)c.promo=states[row.status]||'';
         results.push(c);
@@ -137,17 +161,25 @@
     function next(done,empty){L.Api.partNext(rows,3,done,empty||function(){done([]);});}
     next(ok,fail);return next;
   }
-  function slugOf(c){return c.slug||String(c.id||'').replace(/^hua_/,'');}
   var opening=new Set();
   function cancelFull(owner){
     opening.forEach(function(job){
       if(owner&&job.owner!==owner)return;
       opening.delete(job);
+      clearTimeout(job.previewTimer);
       if(job.cancel)job.cancel();
     });
   }
   function full(p,ok,fail){
-    var original=p.card||p,slug=slugOf(original)||slugOf(p),job={owner:p};
+    var selected=p.card||p.movie||p;
+    var slug=/^hua_/.test(p.id||'')?slugOf({id:p.id}):slugOf(selected)||slugOf(p);
+    var preview=previews.get(slug),original=Object.assign({},preview||{});
+    if(selected&&typeof selected==='object'&&!(selected===p&&preview)&&(!slugOf(selected)||slugOf(selected)===slug)){
+      Object.keys(selected).forEach(function(k){
+        if(selected[k]!=null&&selected[k]!==''&&k!=='activity'&&k!=='card'&&k!=='movie')original[k]=selected[k];
+      });
+    }
+    var job={owner:p};
     cancelFull(p);
     opening.add(job);
     function error(e){
@@ -156,6 +188,21 @@
     }
     function show(movie){
       if(!opening.delete(job))return;
+      clearTimeout(job.previewTimer);
+      movie.title=str(movie.title||movie.name||original.title||original.name||slug);
+      movie.original_title=str(movie.original_title||movie.original_name||movie.title);
+      movie.overview=str(movie.overview||original.overview||'').trim()||'Опис відсутній у Hikka.';
+      movie.origin_country=Array.isArray(movie.origin_country)?movie.origin_country:[];
+      if(movie.method==='tv'||movie.media_type==='tv'||movie.name){
+        movie.name=movie.name||movie.title;
+        movie.original_name=movie.original_name||movie.original_title;
+        movie.seasons=rows(movie.seasons);
+        if(!movie.seasons.length){
+          movie.seasons=[{season_number:1,name:'Сезон '+releaseNumber(movie),
+            episode_count:Math.max(0,+(movie.episodes_released==null?movie.number_of_episodes:movie.episodes_released)||0)}];
+        }
+        movie.number_of_seasons=1;
+      }
       // Both Lampa Start and Description require these arrays, including on offline cards.
       movie.production_countries=rows(movie.production_countries);
       movie.production_companies=rows(movie.production_companies);
@@ -163,7 +210,17 @@
       try{
         ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
           collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
-      }catch(e){error(e);}
+      }catch(e){
+        // A full/complite listener can throw after Lampa already mounted the card.
+        var mounted=false;
+        try{
+          var root=p.activity&&p.activity.render&&p.activity.render();
+          mounted=!!(root&&root.find&&root.find('.full-start-new__buttons,.full-start__buttons').length);
+          if(mounted&&p.activity.loader)p.activity.loader(false);
+        }catch(ignore){}
+        if(L.Noty)note((mounted?'Помилка після відкриття':'Помилка картки')+' · '+str(e&&e.message).slice(0,120));
+        if(!mounted&&fail)fail(e);
+      }
     }
     function fallback(e){
       if(!opening.has(job))return;
@@ -177,18 +234,43 @@
       error(e);
     }
     if(!slug)return fallback(Error('Немає ідентифікатора Hikka'));
-    request({action:'details',slug:slug},job).then(card).then(show,fallback);
+    // A late response may populate the request cache, but must never open a second screen.
+    if(preview&&preview.overview&&preview.title){
+      job.previewTimer=setTimeout(function(){fallback(Error('Перевищено час очікування Hikka'));},2500);
+    }
+    request({action:'details',slug:slug},job).then(function(a){
+      if(!opening.has(job))return;
+      var merged=Object.assign({},a);
+      if(!str(a.title_ua||a.title_en||a.title_ja).trim())merged.title_ua=original.title||original.name;
+      if(!merged.title_en&&!merged.title_ja)merged.title_en=original.original_name||original.original_title;
+      if(!merged.media_type)merged.media_type=original.media_type||original.method;
+      if(!merged.image)merged.image=original.poster||original.img;
+      if(!merged.mal_id)merged.mal_id=original.mal_id;
+      if(!merged.year)merged.year=original.year;
+      if(!merged.episodes_total)merged.episodes_total=original.number_of_episodes;
+      if(merged.episodes_released==null)merged.episodes_released=original.episodes_released;
+      var result=card(merged);
+      if(!result.genres.length)result.genres=rows(original.genres);
+      if(!result.overview.trim())result.overview=original.overview||'';
+      rememberPreview(result);
+      show(result);
+    }).catch(fallback);
   }
   function seasons(c,ids,done){
-    if(!ids.map(Number).includes(1))return done({});
-    var list=[],slug=slugOf(c);
+    var slug=slugOf(c),requested=(Array.isArray(ids)?ids:[ids]).map(Number);
+    var number=releaseNumber(Object.assign({},previews.get(slug)||{},typeof c==='object'?c:{},{slug:slug}));
+    var target=requested.indexOf(number)>=0?number:requested.indexOf(1)>=0?1:0;
+    if(!target||!slug)return done({});
+    var list=[];
     function page(n){
       request({action:'episodes',slug:slug,page:n}).then(function(data){
         rows(data.list).forEach(function(x){
-          if(+x.index>0)list.push({episode_number:+x.index,season_number:1,air_date:date(x.aired),name:str(x.title_ua||x.title_en||'Серія '+x.index)});
+          if(+x.index>0)list.push({episode_number:+x.index,season_number:target,air_date:date(x.aired),name:str(x.title_ua||x.title_en||'Серія '+x.index)});
         });
         if(data.pagination&&n<data.pagination.pages&&n<100)return page(n+1);
-        done({1:{season_number:1,episodes:list.sort(function(a,b){return a.episode_number-b.episode_number;})}});
+        var result={};
+        result[target]={season_number:target,episodes:list.sort(function(a,b){return a.episode_number-b.episode_number;})};
+        done(result);
       },function(){done({});});
     }
     page(1);
