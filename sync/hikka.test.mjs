@@ -123,3 +123,42 @@ await new Promise(resolve=>provider2.full({id:second.id,activity:{
 }},()=>{throw Error('late listener');},()=>{empty=true;resolve();}));
 assert.equal(empty,false);
 console.log('OK Hikka later seasons, ID-only opening, partial details and late listener errors');
+
+// Synthetic catalogue entries: a stale route must not replace the selected poster.
+const routeEvents={},requests=[];
+const guan={slug:'guan-test',title_en:'GuAn',media_type:'tv',mal_id:101,episodes_total:10};
+const unrelated={slug:'other-test',title_en:"China's Wild Guangdong",media_type:'tv',mal_id:202};
+const routing={...L,Api:{sources:{}},Listener:{follow:(k,f)=>routeEvents[k]=f},Reguest:function(){
+  this.timeout=()=>{};
+  this.native=(url,ok)=>{
+    requests.push(url);
+    if(url.includes('/anime?'))return ok({list:[guan,unrelated]});
+    if(url.endsWith('/guan-test'))return ok({...unrelated,slug:guan.slug});
+    ok(unrelated);
+  };
+}};
+vm.runInNewContext(code,{window:{Lampa:routing,AndroidJS:{},appready:true},setTimeout,clearTimeout});
+const catalog=routing.Api.sources.hikka_ua;
+const result=await new Promise(ok=>catalog.list({url:'top'},ok));
+const [picked,other]=result.results;
+const route={component:'full',card:picked,id:other.id,source:'tmdb',method:'movie'};
+routeEvents.activity({type:'init',component:'full',object:route});
+const opened=await new Promise((ok,fail)=>catalog.full(route,ok,fail));
+assert.equal(opened.movie.name,'GuAn');
+assert.equal(opened.movie.id,picked.id);
+assert.equal(opened.movie.mal_id,guan.mal_id);
+assert.equal(route.source,'hikka_ua');
+assert.equal(route.method,'tv');
+assert.equal(route.id,picked.id);
+assert.ok(requests.at(-1).endsWith('/guan-test'));
+const direct=await new Promise((ok,fail)=>catalog.full({card:picked,id:other.id},ok,fail));
+assert.equal(direct.movie.name,'GuAn');
+const wrongSource={component:'full',id:202,source:'tmdb',card:{...picked,source:'tmdb',id:202}};
+routeEvents.activity({type:'init',object:wrongSource});
+assert.equal(wrongSource.source,'hikka_ua');
+assert.equal(wrongSource.id,picked.id);
+const regular={component:'full',id:202,source:'tmdb',card:{source:'tmdb',id:202,name:'Other'}};
+routeEvents.activity({type:'init',object:regular});
+assert.equal(regular.source,'tmdb');
+assert.equal(regular.id,202);
+console.log('OK Hikka poster identity, stale route, mismatched MAL and unrelated TMDB');
