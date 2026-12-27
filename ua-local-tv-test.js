@@ -1,4 +1,4 @@
-/* UA Local 1.9.2 | Lampa NextGen | GitHub Pages */
+/* TV test 2 | UA Local 1.9.2 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -3242,14 +3242,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   var nativeQueue=[],nativeBusy=0;
   function runNative(){
-    while(nativeBusy<2&&nativeQueue.length){
+    while(nativeBusy<1&&nativeQueue.length){
       var work=nativeQueue.shift();
       if(!work.valid()){work.skip();continue;}
       nativeBusy++;
       work.send().then(nativeFinished,nativeFinished);
     }
   }
-  function nativeFinished(){nativeBusy--;runNative();}
+  function nativeFinished(){nativeBusy--;setTimeout(runNative,150);}
   function request(url,opts,valid){
     return connect().then(function(){
       if(relay||!window.AndroidJS)return sendRequest(url,opts);
@@ -3502,6 +3502,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     open(title,box,preferred||box.resumeTile,back);
   }
   try{settings();}catch(e){console.warn('UA Local settings',e);}
+  var previousReset;
   function attachCard(e){
     var movie=e.data.movie,activity=e.object.activity,root=activity.render();
     var actions=root.find('.full-start-new__buttons, .full-start__buttons').first();
@@ -3519,7 +3520,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     query.mapping=animeMap(movie,query.serial);
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
     var control=Lampa.Controller;
+    var autoTimer,light=false,automaticCalls=0,outstanding=0,drain;
     function live(){return document.body.contains(strip[0]);}
+    if(previousReset)previousReset();
+    function cleanup(){
+      clearTimeout(autoTimer);
+      resetCard();
+      if(previousReset===cleanup)previousReset=null;
+    }
+    previousReset=cleanup;
+    var fullButton=btn.clone().removeClass('view--ua-local').addClass('ual-full-search');
+    fullButton.find('span').text('Усі джерела');
+    if(autoVoices)fullButton.insertAfter(btn);
     function onCard(){
       if(!live()||!start[0].getClientRects().length)return false;
       var name=control.enabled().name;
@@ -3866,7 +3878,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var detailPages=Object.create(null);
         function fetchSearch(url,options){
           if(!live()||(!usable&&settled))return Promise.reject(new Error('Пошук завершено'));
-          return request(url,options,function(){return live()&&(!settled||usable);}).then(function(text){
+          if(light&&automaticCalls++>=6)return Promise.reject(Error('Ліміт автопошуку'));
+          outstanding++;
+          function complete(){
+            outstanding--;
+            if(!outstanding&&drain){var cb=drain;drain=null;cb();}
+          }
+          return request(url,options,function(){return live()&&(!settled||usable);})
+          .then(function(text){complete();return text;},function(err){complete();throw err;}).then(function(text){
             var p=detailPages[url];
             if(p){
               readDetail(p,text);
@@ -4248,12 +4267,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         },function(){grid('episode',n);});
       }
     }
-    function begin(){
+    function begin(quick){
       if(searching)return searching;
+      light=!!quick;
+      var sources=light?UAKinoLib.SOURCES.filter(function(x){return x.id==='uaflix'||x.id==='kinotron';}):UAKinoLib.SOURCES;
       loading=true;
       alternates=[];
       strip.text('UA Local · Пошук озвучок…');
-      var queue=[],busy=0,pending=UAKinoLib.SOURCES.length,ready;
+      var queue=[],busy=0,pending=sources.length,ready;
       searching=new Promise(function(resolve){ready=resolve;});
       function fetchPage(row){
         busy++;
@@ -4269,14 +4290,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(!live()){queue=[];ready(null);return;}
         while(busy<3&&queue.length)fetchPage(queue.shift());
         if(pending||busy)return;
+        if(outstanding){drain=pump;return;}
+        light=false;
         loading=false;
         if(!current){
-          strip.text(webPages.length?'UA Local · Доступно через кнопку «На сайті»':alternates.length?'UA Local · Перевірте інші збіги':'UA Local · Збігів немає');
+          strip.text(webPages.length?'UA Local · Доступно через кнопку «На сайті»':alternates.length?'UA Local · Перевірте інші збіги':quick?'UA Local · Для повного пошуку натисніть «Усі джерела»':'UA Local · Збігів немає');
           searching=null;
         }else refresh();
         ready(current);
       }
-      UAKinoLib.SOURCES.forEach(function(src){
+      sources.forEach(function(src){
         searchOne(src).then(function(hit){
           pending--;
           if(hit&&live()){
@@ -4305,7 +4328,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       return searching;
     }
+    enter(fullButton,function(el){
+      clearTimeout(autoTimer);
+      if(loading)return Lampa.Noty.show('UA Local · Дочекайтеся завершення пошуку');
+      returnTo=el;
+      searching=null;
+      load(begin(false),function(group){
+        if(group)grid('voice');
+        else if(webPages.length)webMenu();
+        else if(alternates.length)results();
+        else close();
+      },close,'Пошук у всіх джерелах');
+    });
     enter(btn,function(el){
+      clearTimeout(autoTimer);
       returnTo=el;
       if(current)return grid('voice');
       if(alternates.length&&!searching)return results();
@@ -4316,8 +4352,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         else close();
       },close,'Пошук озвучок');
     });
-    if(autoVoices)setTimeout(function(){if(live()&&start[0].getClientRects().length&&!current&&!alternates.length)begin();},1200);
+    if(autoVoices)autoTimer=setTimeout(function(){if(live()&&start[0].getClientRects().length&&!current&&!alternates.length)begin(true);},1200);
   }
+  Lampa.Listener.follow('activity',function(e){
+    if(e.type==='archive'&&previousReset)previousReset();
+  });
   Lampa.Listener.follow('full',function(e){
     if(e.type==='complite'&&e.data&&e.data.movie)attachCard(e);
   });
