@@ -5,6 +5,7 @@ const src=readFileSync('../sync.js','utf8');
 const tmdb={get:(url,args,ok)=>ok({id:12,number_of_seasons:2,seasons:[{season_number:1,episode_count:3},{season_number:2,episode_count:5}],last_episode_to_air:{season_number:2,episode_number:2}})};
 const api={sources:{tmdb}};
 const ctx={L:{Api:api},point:(c,s,n)=>({s,n}),setTimeout,clearTimeout};
+ctx.tvInfo=id=>new Promise(ok=>ctx.L.Api.sources.tmdb.get('tv/'+id,{},ok));
 vm.runInNewContext(src.slice(src.indexOf('  function seasons('),src.indexOf('  function ended('))+src.slice(src.indexOf('  function requestEpisodes('),src.indexOf('  function attach(')),ctx);
 const card={id:'kb_1',source:'kinobaza',themoviedb_id:12,name:'Test'};
 const result=await ctx.loadEpisodes(card);

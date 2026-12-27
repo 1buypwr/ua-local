@@ -212,7 +212,7 @@
         d.v11=true;d.cursor=page.cursor;d.last=Date.now();d.error='';save(k,d);
         more=page.more||Object.keys(d.pending).some(allowed);
       }
-      if(count)calendarSoon();
+      if(count){calendarSoon();posterChecks.clear();refreshPosters();repaint();}
       if(manual)note('обмін завершено · отримано '+count);
     }catch(e){
       var now=read(k);
@@ -343,11 +343,103 @@
   }
 
   var calendarTimer;
+  // Share compact series metadata across cards, calendar and startup checks.
+  var tvCache=new Map(),tvQueue=[],tvRunning=false;
+  function tvInfo(id,priority){
+    var key=profile()+':'+id,old=tvCache.get(key);
+    if(old&&(!old.until||old.until>Date.now()))return old.promise;
+    var entry={};
+    entry.promise=new Promise(function(resolve){
+      function job(){
+        var api=L.Api&&L.Api.sources&&L.Api.sources.tmdb;
+        var finished=false,timer=setTimeout(function(){end(null);},8000);
+        function end(info){
+          if(finished)return;
+          finished=true;clearTimeout(timer);
+          var compact=null;
+          if(info&&(!info.id||+info.id===+id)){
+            compact={};
+            ['id','name','original_name','seasons','number_of_seasons','number_of_episodes','last_episode_to_air','next_episode_to_air'].forEach(function(k){
+              if(info[k]!=null)compact[k]=info[k];
+            });
+          }
+          entry.until=Date.now()+(compact?300000:15000);
+          resolve(compact);
+          if(tvCache.size>80)tvCache.forEach(function(v,k){if(tvCache.size>80&&v.until)tvCache.delete(k);});
+          setTimeout(function(){tvRunning=false;pumpTv();},180);
+        }
+        if(!api||!api.get||key!==profile()+':'+id)return end(null);
+        try{api.get('tv/'+id,{},end,function(){end(null);});}catch(e){end(null);}
+      }
+      tvQueue[priority?'unshift':'push'](job);
+    });
+    tvCache.set(key,entry);pumpTv();return entry.promise;
+  }
+  function pumpTv(){
+    if(!tvRunning&&tvQueue.length){tvRunning=true;tvQueue.shift()();}
+  }
+  var posterTimer,posterChecks=new Map(),posterQueue=Promise.resolve(),calendarBusy=false;
+  function refreshPosters(){
+    if(posterTimer||typeof document==='undefined'||!document.querySelectorAll)return;
+    posterTimer=setTimeout(function(){
+      posterTimer=null;
+      document.querySelectorAll('.card').forEach(function(el){
+        var c=el.card_data;
+        if(!c||!c.id||!F||!F.check)return;
+        var tag=status(c),view=el.querySelector('.card__view');
+        if(!view)return;
+        var marker=view.querySelector('.card__marker');
+        if(tag&&tag!=='wath'){
+          if(!marker){
+            marker=document.createElement('div');marker.className='card__marker';
+            marker.appendChild(document.createElement('span'));view.appendChild(marker);
+          }
+          if(!marker.classList.contains('card__marker--'+tag)){
+            Object.keys(states).forEach(function(t){marker.classList.remove('card__marker--'+t);});
+            marker.classList.add('card__marker--'+tag);
+            var label=marker.querySelector('span');if(label)label.textContent=states[tag];
+          }
+        }else if(marker&&Object.keys(states).some(function(t){return marker.classList.contains('card__marker--'+t);}))marker.remove();
+        if(!series(c)||tag&&tag!=='look'||!setting('auto')||!setting('series')||!L.Utils||!T)return;
+        var key=cardKey(c);
+        if(S.get(key+'_cleared',false)||posterChecks.get(key)>Date.now())return;
+        posterChecks.set(key,Date.now()+60000);
+        if(posterChecks.size>500)posterChecks.delete(posterChecks.keys().next().value);
+        // Never fetch metadata for every poster in a catalog.
+        if(!point(c,1,1).done)return;
+        var id=+(c.themoviedb_id||((!c.source||c.source==='tmdb'||c.source==='cub')&&c.id));
+        function check(data){
+          if(!data||key!==cardKey(c))return;
+          var show=Object.assign({},c,data,{id:c.id});
+          reconcileFinished(show,summary(show));
+        }
+        if(c.seasons&&c.seasons.length)check(c);
+        else if(id>0&&S.get('sync_news_source','both')!=='kb')tvInfo(id,true).then(check);
+        else if(c.slug&&c.kinobaza_id){
+          posterQueue=posterQueue.then(function(){
+            if(key===cardKey(c)&&document.body.contains(el))return loadEpisodes(c).then(check);
+          }).catch(function(){});
+        }
+        else check(c);
+      });
+    },180);
+  }
+  if(typeof document!=='undefined'&&document.body&&typeof MutationObserver!=='undefined'){
+    new MutationObserver(function(changes){
+      if(changes.some(function(m){return Array.prototype.some.call(m.addedNodes,function(n){
+        return n.nodeType===1&&(n.classList.contains('card')||n.querySelector('.card'));
+      });}))refreshPosters();
+    }).observe(document.body,{childList:true,subtree:true});
+    document.addEventListener('focusin',refreshPosters);
+    if(L.Listener&&L.Listener.follow)L.Listener.follow('state:changed',function(e){if(e&&e.target==='favorite')refreshPosters();});
+    refreshPosters();
+  }
   function calendarSoon(){
     if(!L.TimeTable||!L.TimeTable.all||calendarTimer)return;
     calendarTimer=setTimeout(function(){calendarTimer=null;calendar();},1200);
   }
   function calendar(){
+    if(calendarBusy){calendarSoon();return;}
     var table=L.TimeTable,owner=profile(),today=new Date().toISOString().slice(0,10);
     if(!table||!table.all||!F||!F.full||!setting('calendar'))return;
     var cards=(F.full().card||[]).filter(function(c){
@@ -386,10 +478,7 @@
       }
       var api=L.Api&&L.Api.sources&&L.Api.sources.tmdb;
       if(mode!=='kb'&&id>0&&api&&api.get){
-        var tv=await new Promise(function(ok){
-          setTimeout(function(){ok(null);},6000);
-          api.get('tv/'+id,{},ok,function(){ok(null);});
-        });
+        var tv=await tvInfo(id);
         var next=tv&&tv.next_episode_to_air;
         if(next)add(next.season_number,next.episode_number,next.air_date,next.name);
       }
@@ -409,7 +498,8 @@
         try{await load(pending.shift());}catch(ignore){}
       }
     }
-    run();run();
+    calendarBusy=true;
+    run().then(function(){calendarBusy=false;},function(){calendarBusy=false;});
   }
 
   function suggestions(done){
@@ -665,11 +755,7 @@
         put(item,data);
         if(!--left)finish();else run();
       }
-      var tm=new Promise(function(resolve){
-        if(mode==='kb'||item.id<0||!api||!api.get)return resolve(null);
-        setTimeout(function(){resolve(null);},3500);
-        try{api.get('tv/'+item.id,{},resolve,function(){resolve(null);});}catch(ignore){resolve(null);}
-      });
+      var tm=mode==='kb'||item.id<0||!api||!api.get?Promise.resolve(null):tvInfo(item.id);
       var kb=mode==='tmdb'?Promise.resolve(null):kbRelease(item.c,item.id>0?item.id:0).catch(function(){return null;});
       var quick=new Promise(function(resolve){setTimeout(function(){resolve(null);},2500);});
       Promise.all([tm,Promise.race([kb,quick])]).then(function(data){
@@ -680,7 +766,7 @@
         });
       });
     }
-    for(var i=0;i<3;i++)run();
+    run();
   }
   if(L.ContentRows&&L.ContentRows.add)L.ContentRows.add({name:'sync13_news',title:'Нові серії моїх серіалів',index:2,screen:['main'],
     call:function(){if(setting('news'))return news;}});
@@ -736,6 +822,7 @@
       }
     }
     var info=summary(c);
+    posterChecks.delete(cardKey(c));refreshPosters();
     S.set(cardKey(c)+'_date',Date.now());
     if(on&&whole){
       change(c,'viewed');
@@ -915,7 +1002,7 @@
     var found=usable(seasonRows(extra));
     if(found)return found;
     if(id>0&&tm&&tm.get){
-      var info=await requestEpisodes(function(done){tm.get('tv/'+id,{},done,function(){done(null);});});
+      var info=await tvInfo(id,true);
       if(info&&(!info.id||+info.id===id)){
         c=Object.assign({},c);
         ['number_of_seasons','number_of_episodes','last_episode_to_air','seasons'].forEach(function(k){if(info[k]!=null)c[k]=info[k];});
@@ -933,20 +1020,31 @@
     var ids=Array.from({length:count},function(_,i){return i+1;});
     async function bySource(source,card){
       if(!source||!source.seasons)return null;
-      var data=await requestEpisodes(function(done){source.seasons(card,ids,done);});
-      return usable(seasonRows(data));
+      var rows=[];
+      for(var i=0;i<ids.length;i+=2){
+        var batch=ids.slice(i,i+2);
+        var data=await requestEpisodes(function(done){source.seasons(card,batch,done);});
+        if(!data)return null;
+        rows=rows.concat(seasonRows(data));
+      }
+      return usable(rows);
     }
     found=await bySource(api,c);
     if(!found&&id>0&&c.source!=='tmdb')found=await bySource(tm,Object.assign({},c,{id:id,source:'tmdb'}));
     if(!found&&c.slug&&c.kinobaza_id&&count<=30){
-      var pages=await requestEpisodes(function(done){
-        Promise.all(ids.map(function(n){
+      var pages=[];
+      for(var i=0;i<ids.length;i+=2){
+        var pair=await requestEpisodes(function(done){
+          Promise.all(ids.slice(i,i+2).map(function(n){
           return fetch('https://kinobaza.com.ua/api/v1/titles/'+encodeURIComponent(c.slug)+'/episodes?season='+n)
             .then(function(res){return res.json();}).then(function(page){
               return {season_number:n,episodes:page.data.filter(function(ep){return +ep.season===n;})};
             });
         })).then(done).catch(function(){done(null);});
-      });
+        });
+        if(!pair)return null;
+        pages=pages.concat(pair);
+      }
       found=usable(seasonRows(pages));
     }
     return found||null;
@@ -1021,7 +1119,7 @@
       if(!series(c)||summary(c).all.length)return show();
       waiting=true;note('Завантажую серії…');load().then(show);
     }
-    if(series(c)&&!summary(c).all.length)load();
+    // Missing metadata is loaded only on explicit menu access.
   }
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
@@ -1039,11 +1137,15 @@
   follow(T,'update',function(e){
     var p=e&&e.data;repaint();
     if(playing&&playerProfile!==profile())return;
-    if(p&&p.road)enqueue(position(p.hash,p.road,+p.road.updated||Date.now()));
+    if(p&&p.road){
+      enqueue(position(p.hash,p.road,+p.road.updated||Date.now()));
+      if(!manualBatch&&p.road.percent>=threshold()){posterChecks.clear();refreshPosters();}
+    }
   });
   ['add','added','remove'].forEach(function(type){follow(F,type,function(e){
     if(!e||applying||e.method==='card'||!e.card)return;
     var c=e.card;
+    refreshPosters();
     if(e.where!=='history')calendarSoon();
     if(type==='remove'&&F.full)c=(F.full().card||[]).find(function(x){return String(x.id)===String(c.id);})||c;
     if(states[e.where]&&F.remove){

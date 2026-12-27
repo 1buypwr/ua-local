@@ -15,6 +15,7 @@ const ctx={S:{get:(k,d)=>data.get(k)??d,set:(k,v)=>data.set(k,v)},F:{full:()=>({
 data.set('sync_news_source','tmdb');
 for(const c of shows)if(c.id!==5)data.set(c.id+'_date',Date.parse(c.id===4?'2025-03-01':'2025-01-01'));
 shows[5].state='thrown';
+ctx.tvInfo=id=>new Promise(ok=>ctx.L.Api.sources.tmdb.get('tv/'+id,{},ok));
 vm.runInNewContext(src.slice(src.indexOf('  function mergedRelease'),src.indexOf('  if(L.ContentRows',src.indexOf('  function mergedRelease'))),ctx);
 ctx.news(()=>{},true);
 await new Promise(setImmediate);
