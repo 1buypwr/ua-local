@@ -1,4 +1,4 @@
-// Sync 1.4 — Lampa / Siaivo
+// Sync 1.4.1 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -669,6 +669,9 @@
     });
     row.results.push.apply(row.results,extra.slice(0,Math.max(0,20-row.results.length)));
   });
+  function onlySeason(c,row){
+    return row.s===1&&!(+c.number_of_seasons>1)&&seasons(c).length===1;
+  }
   function mark(c,points,on,whole){
     snapshot(c,points.filter(function(p){return p.done!==on;}));
     batchDevice=read(profile());manualBatch=true;
@@ -749,7 +752,7 @@
         var list=row.episodes,n=list.filter(function(p){return p.done;}).length;
         return opt((n===list.length?'✓ ':'')+'Сезон '+row.s,function(){
           function again(){pickSeason(episodes);}
-          if(!episodes)return confirm((n===list.length?'Зняти позначку · ':'Переглянуто · ')+'сезон '+row.s+'?',list,n!==list.length,false,again);
+          if(!episodes)return confirm((n===list.length?'Зняти позначку · ':'Переглянуто · ')+'сезон '+row.s+'?',list,n!==list.length,onlySeason(c,row),again);
           choose('Сезон '+row.s,list.map(function(p){
             return opt((p.done?'✓ ':'')+'Серія '+p.n,function(){
               if(p.done)return confirm('Скинути '+code(p.s,p.n)+'?',[p],false,false,again);

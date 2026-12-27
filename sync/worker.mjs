@@ -22,6 +22,13 @@ async function backup(sql,env,owner,id,auto){
   if(auto)ops.push(sql('UPDATE sync_options SET last_backup=? WHERE owner=? AND EXISTS(SELECT 1 FROM snapshots WHERE owner=? AND created=?)',id,owner,owner,id));
   return (await env.DB.batch(ops))[0].meta.changes;
 }
+async function viewedSeries(sql,owner){
+  const {results}=await sql("SELECT body FROM records WHERE owner=? AND k LIKE 'f:viewed:%:tv:%' AND COALESCE(json_extract(body,'$.deleted'),0)=0",owner).all();
+  return new Set(results.map(({body})=>{
+    const c=JSON.parse(body).card;
+    return 'tv:'+(c.themoviedb_id||c.id);
+  }));
+}
 async function hdQueue(sql,owner,min,entries){
   if(!min||!Array.isArray(entries))return;
   const ops=[];
@@ -127,7 +134,7 @@ async function bestAudio(c,type){
   const fallback=values.some(x=>x.status==='rejected')?'error':values.find(x=>x.value==='unconfirmed')?.value||values[0].value;
   return {result:best||fallback,source:sources[heights.indexOf(best)]};
 }
-async function monitorAudio(sql,owner,min,now){
+async function monitorAudio(sql,owner,min,now,excluded){
   const {results}=await sql(`SELECT k,body FROM records WHERE owner=? AND k LIKE 'f:%'
     AND COALESCE(json_extract(body,'$.deleted'),0)=0 ORDER BY stamp DESC`,owner).all();
   const previous=await sql('SELECT k,checked FROM audio_monitor WHERE owner=?',owner).all();
@@ -137,7 +144,7 @@ async function monitorAudio(sql,owner,min,now){
     const [,tag,,type]=r.k.split(':'),c=JSON.parse(r.body).card;
     if(!['movie','tv'].includes(type)||!['book','like','look','scheduled','continued','wath','thrown','viewed'].includes(tag))continue;
     const key=type+':'+(c.themoviedb_id||c.id);
-    if(!list.has(key))list.set(key,tag==='thrown'||tag==='viewed'&&type==='movie'?null:c);
+    if(!excluded.has(key)&&!list.has(key))list.set(key,tag==='thrown'||tag==='viewed'&&type==='movie'?null:c);
   }
   const batch=[...list].filter(([k,c])=>c&&now-(checked.get(k)||0)>=3600000)
     .sort(([a],[b])=>(checked.get(a)||0)-(checked.get(b)||0)).slice(0,3);
@@ -157,8 +164,9 @@ async function tick(env,now){
   const opt=await prefs(sql,owner);
   await sql('UPDATE sync_options SET last_run=? WHERE owner=?',now,owner).run();
   if(opt.weekly&&now-opt.last_backup>=604800000)await backup(sql,env,owner,now,true);
+  const excluded=opt.hd?await viewedSeries(sql,owner):new Set();
   if(opt.hd){
-    try{await monitorAudio(sql,owner,opt.hd,now);}
+    try{await monitorAudio(sql,owner,opt.hd,now,excluded);}
     catch{console.warn('UA monitor failed, check D1 schema');}
   }
   await releases(env);
@@ -169,9 +177,14 @@ async function tick(env,now){
         const feed=await res.json();
         const {results}=await sql("SELECT body FROM records WHERE owner=? AND k LIKE 'f:%' AND COALESCE(json_extract(body,'$.deleted'),0)=0",owner).all();
         const ids=new Set(results.map(r=>{const x=JSON.parse(r.body);return x.key.split(':')[3]+':'+(x.card.themoviedb_id||x.card.id);}));
-        await hdQueue(sql,owner,opt.hd,feed.filter(x=>x&&ids.has(String(x.key).split(':').slice(0,2).join(':'))));
+        await hdQueue(sql,owner,opt.hd,feed.filter(x=>x&&!excluded.has(String(x.key).split(':').slice(0,2).join(':'))&&ids.has(String(x.key).split(':').slice(0,2).join(':'))));
       }
     }catch{console.warn('Audio feed unavailable');}
+  }
+  if(excluded.size){
+    const pending=await sql("SELECT k FROM notify_queue WHERE owner=? AND sent=0 AND k LIKE 'hd:tv:%'",owner).all();
+    const stale=pending.results.filter(r=>excluded.has(r.k.split(':').slice(1,3).join(':')));
+    if(stale.length)await sql("DELETE FROM notify_queue WHERE owner=? AND sent=0 AND k IN (SELECT value FROM json_each(?))",owner,JSON.stringify(stale.map(r=>r.k))).run();
   }
   if(quiet(opt.quiet,now))return;
   const {results}=await sql('SELECT k,message FROM notify_queue WHERE owner=? AND sent=0 ORDER BY rowid LIMIT 4',owner).all();
@@ -190,7 +203,7 @@ async function webhook(msg,env,sql){
   let text='Sync • /status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
   if(cmd==='/status'){
     const o=await prefs(sql,owner);
-    text='Sync 1.6 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
+    text='Sync 1.6.1 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
       '\nCron UTC: '+(o.last_run?new Date(o.last_run).toISOString():'ще не запускався')+
       '\nАвтокопія UTC: '+(o.last_backup?new Date(o.last_backup).toISOString():'немає');
     if(o.hd){
@@ -365,7 +378,7 @@ export default {
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6'});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1'});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){
@@ -396,11 +409,14 @@ export default {
     if(!Number.isSafeInteger(cursor)||cursor<0||!Array.isArray(items)||items.length>30||
       items.some(r=>!valid(r)||JSON.stringify(r).length>6000))return reply({},400);
     const audioEnabled=audio?.length?(await prefs(sql,dev.owner)).hd:0;
-    if(audioEnabled)await hdQueue(sql,dev.owner,audioEnabled,audio);
     // Only newer snapshots replace a row. REPLACE allocates a new feed sequence.
     if(items.length)await env.DB.batch(items.map(r=>sql(
       'INSERT OR REPLACE INTO records(owner,k,stamp,body) SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM records WHERE owner=? AND k=? AND stamp>=?)',
       dev.owner,r.key,r.updated,JSON.stringify(r),dev.owner,r.key,r.updated)));
+    if(audioEnabled&&Array.isArray(audio)){
+      const excluded=await viewedSeries(sql,dev.owner);
+      await hdQueue(sql,dev.owner,audioEnabled,audio.filter(x=>x&&!excluded.has(String(x.key).split(':').slice(0,2).join(':'))));
+    }
     // Return the winner even when its sequence predates this device's cursor.
     let winners=[];
     if(items.length){

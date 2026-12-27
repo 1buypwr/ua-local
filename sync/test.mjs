@@ -8,6 +8,13 @@ const {Miniflare}=createRequire(import.meta.url)('miniflare');
 const mf=new Miniflare({modules:true,script:'export default {fetch(){return new Response()}}',d1Databases:['DB']});
 const original=global.fetch;
 try{
+  const src=readFileSync('../sync.js','utf8');
+  const only=vm.runInNewContext(src.slice(src.indexOf('  function seasons('),src.indexOf('  function summary('))+
+    src.slice(src.indexOf('  function onlySeason('),src.indexOf('  function mark('))+'onlySeason',{point:()=>({})});
+  const card={status:'Returning Series',seasons:[{season_number:0},{season_number:1,episode_count:8}]};
+  assert(only(card,{s:1}));
+  assert(!only({...card,number_of_seasons:2},{s:1}));
+  assert(!only({...card,seasons:[...card.seasons,{season_number:2}]},{s:1}));
   const DB=await mf.getD1Database('DB');
   await DB.exec(readFileSync('schema.sql','utf8').trim());
   const env={DB,OWNER_ID:'100',WEBHOOK_SECRET:'secret',BOT_TOKEN:'mock'};
@@ -161,6 +168,13 @@ try{
   };
   await call(b,[{...movie,key:'f:book:tmdb:movie:913',card:{...movie.card,id:913}}]);
   assert.match(await run(19),/1080p.*Eneyida/s);
+  const done={...record,key:'f:viewed:tmdb:tv:100',updated:Date.now()};
+  await call(b,[done,{...done,key:'f:book:tmdb:tv:100',updated:done.updated+1}]);
+  await DB.exec("INSERT INTO notify_queue(owner,k,message) VALUES('100','hd:tv:100:1:1','stale')");
+  await DB.exec("DELETE FROM audio_monitor WHERE k='tv:100'");
+  await run(21);
+  assert.equal(await DB.prepare("SELECT k FROM audio_monitor WHERE k='tv:100'").first(),null);
+  assert.equal(await DB.prepare("SELECT k FROM notify_queue WHERE k='hd:tv:100:1:1'").first(),null);
   await tg('/ua off');const n=requests;await run(20);assert.equal(requests,n);
   const stat={key:'s:abcd1234abcd1234:20261221',seconds:160,updated:Date.now()};
   await call(a,[stat]);await call(a,[stat]);
