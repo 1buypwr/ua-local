@@ -2845,13 +2845,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return row(n.name,n.nameEnglish||n.nameNative,'https://mikai.me/anime/'+Number(a.id)+'-'+encodeURIComponent(a.slug||'anime'),a.year,a);
         });
       });
-      if(id==='anihub')return json(host+'/anime/?search='+k+'&page_size=20').then(function(d){
-        return (d.items||[]).filter(function(a){return a.has_ukrainian_dub!==false;}).map(function(a){
-          var card=row(a.title_ukrainian,a.title_english||a.title_original,'https://anihub.in.ua/anime/'+encodeURIComponent(a.slug||'anime')+'-'+Number(a.id),a.year,a);
-          card.malId=a.mal_id;card.imdb=a.imdb_id;card.nativeTitle=a.title_original;
-          return card;
-        });
-      });
       if(id==='aniworld')return json(host+'/api/v1/catalog/list/?limit=12&offset=0&search='+k).then(function(d){
         return (d.results||[]).map(function(a){return row(a.title,a.romanized_title||a.original_title,'https://aniworldua.com/watch/'+Number(a.id),a.release_year,a);});
       });
@@ -2866,8 +2859,79 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       return htmlSearch(host,k);
     }
+    function findAniHub(q){
+      var mal=Number(q.malId)||0,imdb=/^tt\d+$/i.test(q.imdb)?q.imdb.toLowerCase():'';
+      var terms=[],ids=[],seen=Object.create(null);
+      function normalize(value){
+        var text=String(value||'').toLowerCase();
+        if(text.normalize)text=text.normalize('NFC');
+        return text.replace(/['’ʼ]/g,'').replace(/[^a-zа-яіїєґ0-9\u3040-\u30ff\u3400-\u9fff]+/gi,' ').trim();
+      }
+      function term(t){
+        var key=normalize(t);
+        if(key&&!seen[key]){seen[key]=true;terms.push(String(t).trim());}
+      }
+      if(mal>0)ids.push('mal_id='+mal);
+      if(imdb)ids.push('imdb_id='+imdb);
+      // This Ukrainian translation shares no searchable words with the catalogue entry.
+      if(!mal&&!imdb&&serial&&(!q.year||+q.year===2026)&&normalize(q.title)==='переродився космічним найманцем'){
+        mal=60948;ids.unshift('mal_id='+mal);
+      }
+      term(q.title);term(q.original);
+      var keys=terms.concat(q.titles||[]).map(normalize).filter(Boolean);
+      terms.slice().forEach(function(t){
+        var short=uaTerm(t).split(/[:：]|\s+[–—-]\s+/)[0].trim();
+        if(normalize(short).length>=7)term(short);
+      });
+      (q.titles||[]).forEach(term);
+      var requests=ids.concat(terms.slice(0,3).map(function(t){return 'search='+encodeURIComponent(t);}));
+      function lookup(i){
+        if(i>=requests.length||i>=4||q.quick&&i>0)return Promise.resolve([]);
+        var param=requests[i],termText=terms[i-ids.length]||'';
+        return json(host+'/anime/?'+param+'&page_size=20').then(function(data){
+          if(!Array.isArray(data.items))throw Error('Невідомий формат пошуку');
+          var matches=[];
+          data.items.forEach(function(a){
+            if(!a||!(+a.id>0)||a.has_ukrainian_dub===false)return;
+            var type=a.type==='movie'?'film':a.type==='tv'?'serial':'';
+            if(type&&type!==(serial?'serial':'film'))return;
+            if(mal&&+a.mal_id&&mal!==+a.mal_id||imdb&&a.imdb_id&&imdb!==a.imdb_id)return;
+            var exact=!!(mal&&mal===+a.mal_id||imdb&&imdb===a.imdb_id);
+            if(i<ids.length&&!exact)return;
+            var names=[a.title_ukrainian,a.title_english,a.title_original].map(normalize).filter(Boolean);
+            var same=names.some(function(n){return keys.indexOf(n)>=0;});
+            var year=+q.year>0&&+a.year===+q.year;
+            var nativeMatch=year&&type&&data.total===1&&/[\u3040-\u30ff\u3400-\u9fff]/.test(termText)&&normalize(termText).length>=6&&keys.indexOf(normalize(termText))>=0;
+            var shortMatch=year&&type&&names.some(function(n){
+              return keys.some(function(k){return k.length>=7&&n.indexOf(k+' ')===0||n.length>=7&&k.indexOf(n+' ')===0;});
+            });
+            if(!exact&&!same&&!nativeMatch&&!shortMatch)return;
+            if(!exact&&!same&&uaTerm(q.title)!==q.title)return;
+            if(!exact&&q.year&&a.year&&Math.abs(+a.year-Number(q.year))>1)return;
+            var card=row(a.title_ukrainian,a.title_english||a.title_original,'https://anihub.in.ua/anime/'+encodeURIComponent(a.slug||'anime')+'-'+Number(a.id),a.year,a);
+            card.malId=a.mal_id;card.imdb=a.imdb_id;card.nativeTitle=a.title_original;card.type=type;
+            card.score=exact?120:same?100:75;
+            matches.push(card);
+          });
+          matches.sort(function(a,b){return b.score-a.score;});
+          if(matches.length){
+            if(matches[0].score===75&&matches.length>1)return lookup(i+1);
+            return matches.filter(function(p){
+              p.hubMatch=true;
+              return p.score===matches[0].score;
+            });
+          }
+          return lookup(i+1);
+        },function(e){
+          if(i<ids.length&&e&&[400,404,422].indexOf(+e.status)>=0)return lookup(i+1);
+          throw e;
+        });
+      }
+      return lookup(0);
+    }
     function findPages(q){
       serial=q.serial;
+      if(id==='anihub')return findAniHub(q);
       var first=serial&&id==='franko'?uaTerm(q.title||q.original):q.title||q.original;
       var keys=[first,q.original].concat(q.titles||[]).map(norm).filter(Boolean);
       function rank(rows){
@@ -2950,6 +3014,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       if(id==='anihub'){
         var info=web();
+        if(d&&serial&&+d.episodes_count>0)info.episodeCount=+d.episodes_count;
         if(d&&Array.isArray(d.dubbing_studios))info.voices=d.dubbing_studios.map(function(studio){return studio&&studio.name;}).filter(Boolean);
         return Promise.resolve(info);
       }
@@ -4030,6 +4095,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(data&&query.serial&&data.items&&data.items.length&&Number(movie.number_of_episodes)>1&&
          !episodes&&!p.season&&!data.season&&!p.mal)return 0;
       if(verified||p.mal)return 3;
+      if(p.hubMatch)return 2;
       var y=Number(p.year),start=Number(query.year),end=Number(query.yearEnd);
       var later=query.serial&&Number(p.season)>1;
       var sameYear=y&&start&&Math.abs(y-start)<=1;
@@ -4139,10 +4205,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(src.extra)online=extraClient(src,fetchSearch,online);
         else if(src.adapter)online=catalogClient(src,fetchSearch,online);
         else if(src.id==='uaserials'||src.id==='uakino')online=alternateClient(src,fetchSearch,online);
-        var q=searchQuery;
+        var q=src.id==='anihub'?Object.assign({},searchQuery,{quick:light,
+          malId:movie.mal_id||movie.myanimelist_id,imdb:movie.imdb_id||(movie.external_ids||{}).imdb_id||searchQuery.imdb}):searchQuery;
         Promise.resolve().then(function(){return online.findPages(q);}).then(function(rows){
           // Adapters search two names. Allow one further alias only when no match is confirmed.
-          if(light||!rows||src.id==='mikai'||!(src.extra||src.adapter||src.id==='uakino'||src.id==='uaserials')||
+          if(light||!rows||src.id==='mikai'||src.id==='anihub'||!(src.extra||src.adapter||src.id==='uakino'||src.id==='uaserials')||
              rows.some(function(p){return identity(p)>0;}))return rows;
           var extra=q.titles[0]||(rows.length&&canon(q.original)!==canon(q.title)&&q.original);
           if(!extra)return rows;
@@ -4199,9 +4266,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(!live()||url!==hit.pages[j].url||!/^https:\/\//.test(url)||webPages.some(function(w){return w.url===url;}))return;
       webPages.push({url:url,title:hit.pages[j].title,name:hit.src.name,note:info.note,embed:info.embed});
       var voices=info.voices||[],details=[info.quality,info.note].concat(voices.slice(0,4)).filter(Boolean);
+      if(info.episodeCount)details.push('Серій: '+info.episodeCount);
       if(voices.length>4)details.push('ще '+(voices.length-4));
       if(info.note&&hit.src.id!=='aniworld')details=[];
-      if(details.length&&query.serial)details.unshift(hit.pages[j].title);
+      if(details.length&&query.serial&&hit.src.id!=='anihub')details.unshift(hit.pages[j].title);
       if(details.length)$('<div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></div>').text('На сайті ↗ · '+hit.src.name+' · '+details.join(' · ')).appendTo(webInfo);
       if(!webButton){
         webButton=enter($('<div class="full-start__button selector ual-web"><span></span></div>').insertAfter(btn),function(el){returnTo=el;webMenu();});
@@ -4581,11 +4649,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function begin(quick){
       if(searching)return searching;
       light=!!quick;
-      var sources=light?activeSources.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron';}):activeSources;
+      var anime=!!(movie.mal_id||movie.myanimelist_id||movie.source==='hikka_ua'||movie.original_language==='ja'||
+        /^(ko|zh)$/.test(movie.original_language)&&Array.isArray(movie.genres)&&movie.genres.some(function(g){return g&&g.id===16;}));
+      var sources=light?activeSources.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron'||anime&&x.id==='anihub';}):activeSources;
       // Reuse a verified KinoStrain result when expanding the quick search.
       var haveKino=pages.some(function(page){return page.hit.src.id==='kinostrain';});
       sources=sources.filter(function(x){return x.id!=='kinostrain'||!haveKino;});
-      sources.sort(function(a,b){return Number(b.id==='kinostrain')-Number(a.id==='kinostrain');});
+      function priority(src){return src.id==='kinostrain'?2:quick&&src.id==='anihub'?1:0;}
+      sources.sort(function(a,b){return priority(b)-priority(a);});
       loading=true;
       if(!quick){
         checks=Object.create(null);
@@ -4664,11 +4735,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }).then(function(hit){
           if(!hit||!live())return;
           var matches=hit.pages.filter(function(p){
-            var rank=identity(p);
-            return p.title&&rank>0&&Number(p.year)===Number(query.year)&&
-              (rank===3||[p.original,p.nativeTitle].some(function(t){
-                return t&&[searchQuery.original,searchQuery.title,query.original,query.title].some(function(n){return canon(t)===canon(n);});
-              }));
+            return p.title&&identity(p)>0&&Number(p.year)===Number(query.year);
           });
           if(matches.length!==1)return;
           var name=matches[0].title;
