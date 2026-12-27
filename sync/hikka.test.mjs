@@ -21,6 +21,13 @@ assert.equal(peak,1);assert.equal(calls,2);
 const card=rows[0].results[0];
 assert.equal(card.id,'hua_show-p2');assert.equal(card.mal_id,60285);
 const data=await new Promise(ok=>provider.full({card},ok));
+function assertRenderable(movie){
+  // The full screen calls parseCountries(...).join() and reads both tag list lengths.
+  for(const key of ['genres','production_countries','production_companies']){
+    assert.ok(Array.isArray(movie[key]),key+' must be an array');
+  }
+}
+assertRenderable(data.movie);
 assert.equal(data.movie.seasons[0].episode_count,10);
 assert.equal(data.movie.number_of_episodes,11);
 assert.equal(L.Params.values.source.tmdb,'TMDB');
@@ -51,7 +58,9 @@ assert.equal(jobs.length,2,'reopen uses cached details');
 const slow=open('slow');
 assert.deepEqual([...timers.values()],[8000,8000]);
 for(const fn of timers.keys())fn();
-assert.equal((await slow).movie.title,card.title);
+const offline=(await slow).movie;
+assertRenderable(offline);
+assert.equal(offline.title,card.title);
 await background;
 assert.equal(aborted,2);
 jobs[2].ok({...anime,slug:'slow',title_ua:'Late'});

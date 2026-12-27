@@ -88,7 +88,7 @@
     var title=str(a.title_ua||a.title_en||a.title_ja||a.slug),orig=str(a.title_en||a.title_ja||title);
     var film=a.media_type==='movie',start=date(a.start_date)||String(a.year||'');
     var c={id:'hua_'+a.slug,slug:a.slug,mal_id:a.mal_id,source:source,title:title,original_title:orig,
-      method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:['JP'],
+      method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:[],
       year:a.year,release_year:String(a.year||''),vote_average:Number(a.score||a.native_score||0),
       poster:a.image,img:a.image,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
       genres:rows(a.genres).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
@@ -156,6 +156,10 @@
     }
     function show(movie){
       if(!opening.delete(job))return;
+      // Both Lampa Start and Description require these arrays, including on offline cards.
+      movie.production_countries=rows(movie.production_countries);
+      movie.production_companies=rows(movie.production_companies);
+      movie.genres=rows(movie.genres);
       try{
         ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
           collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
@@ -166,7 +170,6 @@
       if(slug&&(original.title||original.name)){
         // Do not cache partial metadata. Retry details when the card is reopened.
         var copy=Object.assign({genres:[],overview:''},original,{source:source,slug:slug,id:original.id||'hua_'+slug});
-        copy.genres=rows(copy.genres);
         if(copy.seasons)copy.seasons=rows(copy.seasons);
         return show(copy);
       }
