@@ -1,0 +1,119 @@
+// Run offline with node tests/catalogs.test.mjs
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+
+const storage=new Map();
+function start(files){
+  const buttons={}, rows=[], events={}, queue=[], details=[];
+  let menu;
+  class Request {
+    open(method,url){this.url=url;}
+    setRequestHeader(){}
+    send(){queue.push(this);}
+    abort(){}
+    timeout(){}
+    clear(){}
+    silent(url,ok){queue.push({url,ok});}
+  }
+  const sources={tmdb:{full(p,ok,fail){details.push({p,ok,fail});}}};
+  const Lampa={
+    Api:{sources,partNext(tasks,limit,ok){ok(tasks);}},
+    TMDB:{api:url=>'https://tmdb.test/'+url,key:()=>''},Reguest:Request,
+    Storage:{get:(k,d)=>structuredClone(storage.get(k)??d),set:(k,v)=>storage.set(k,structuredClone(v)),
+      field:k=>k==='tmdb_lang'?'uk-UA':'kbua_channels'},
+    Params:{values:{source:{tmdb:'TMDB'}},defaults:{},select(){}},
+    SettingsApi:{addComponent(){},addParam(p){buttons[p.param.name]=p.onChange;}},
+    Menu:{render:()=>null}, Controller:{enabled:()=>({name:'settings'})},Select:{show:x=>menu=x},
+    Listener:{follow:(k,f)=>(events[k]??=[]).push(f)},
+    ContentRows:{add:r=>rows.push(r),call(screen,p,tasks){
+      assert.equal(screen,'main');
+      for(const r of rows){
+        const task=r.call(p,screen);
+        if(typeof task==='function')tasks.push(task);
+      }
+    }}
+  };
+  const ctx={Lampa,appready:true,XMLHttpRequest:Request,setTimeout,clearTimeout,console};
+  ctx.window=ctx;
+  vm.createContext(ctx);
+  for(const name of files)vm.runInContext(readFileSync(new URL('../'+name+'.js',import.meta.url),'utf8'),ctx);
+  function reply(data){
+    const r=queue.shift();
+    if(r.ok)return r.ok(data);
+    r.responseText=JSON.stringify(data);r.status=200;r.onload();
+  }
+  return {sources,rows,buttons,events,queue,details,reply,menu:()=>menu};
+}
+const detail={id:301,slug:'example',type_tmdb:2,themoviedb_id:45,name_uk:'Приклад',number_of_episodes:9};
+for(const files of [['kb'],['d'],['d','kb']]){
+  storage.clear();
+  const env=start(files);
+  const src=env.sources.dorama_ua||env.sources.kbua_channels;
+  let renders=0;
+  function done({movie:m}){
+    renders++;
+    assert.equal(m.id,45);assert.equal(m.tmdb_id,45);assert.equal(m.themoviedb_id,45);
+    assert.equal(m.kinobaza_id,301);assert.equal(m.source,'tmdb');
+    for(const k of ['genres','production_countries','production_companies','seasons'])assert.ok(Array.isArray(m[k]),k);
+  }
+  const open={id:'kb_301',card:{id:'kb_301',slug:'example',kinobaza_id:301,name:'Приклад'}};
+  src.full(open,done,assert.fail);src.full(open,done,assert.fail);
+  assert.equal(env.queue.length,1);
+  env.reply(detail);
+  assert.equal(env.details.length,1);
+  const req=env.details.shift();
+  req.fail();req.ok({movie:{id:45}});assert.equal(renders,1);
+  const saved={id:'kb_301',card:{id:'kb_301',name:'Приклад'}};
+  src.full(saved,done,assert.fail);
+  const late=env.details.shift();
+  env.events.activity.forEach(f=>f({type:'destroy',object:saved}));
+  late.ok({movie:{id:45}});assert.equal(renders,1);
+  src.clear();
+}
+{
+  const env=start(['d']);
+  let titles;
+  env.sources.dorama_ua.list({url:'hot'},r=>titles=Array.from(r.results,c=>c.name),assert.fail);
+  const sample={origin_country:['CN'],original_language:'zh',genre_ids:[18]};
+  env.reply({results:[{...sample,id:1,name:'雲'},{...sample,id:2,name:'Зірка'}]});
+  assert.match(env.queue[0].url,/language=en-US/);
+  env.reply({results:[{id:2,name:'Star'},{id:1,name:'Cloud'}]});
+  assert.deepEqual(titles,['Cloud','Зірка']);
+}
+{
+  const env=start(['hikka-ua']);
+  env.buttons.hua_channels_edit();
+  const choose=test=>env.menu().onSelect(env.menu().items.find(test));
+  choose(i=>i.key==='ua');choose(i=>i.step===-1);
+  assert.equal(env.menu().items[0].key,'ua');
+  choose(i=>i.key==='ua');choose(i=>i.share);
+  choose(i=>i.key==='top');choose(i=>i.title==='Вимкнути');
+  const again=start(['hikka-ua']);
+  const row=again.rows.find(r=>r.name==='hikka_ua_ua');
+  assert.equal(typeof row.call({source:'kbua_channels'}),'function');
+  assert.ok(Array.isArray(row.call({source:'hikka_ua'})));
+  again.rows.push({call:()=>cb=>cb({results:[{id:14,source:'tmdb'},{id:'kb_8',source:'kbua_channels'}]})});
+  let tasks;
+  again.sources.hikka_ua.main({source:'hikka_ua'},t=>tasks=t);
+  assert.equal(tasks.length,5);
+  tasks.at(-1)(r=>assert.deepEqual(Array.from(r.results,c=>c.source),['tmdb','kbua_channels']));
+  const data=await new Promise(resolve=>{
+    tasks[0](resolve);
+    setImmediate(()=>{
+      assert.match(again.queue[0].url,/anime/);
+      again.reply({list:[{slug:'series-season-2',title_en:'Series Season 2',media_type:'tv',mal_id:12}]});
+    });
+  });
+  assert.equal(data.title,'З українським перекладом');
+  const c=data.results[0], p={card:c,id:c.id};
+  let count=0;
+  const ok=({movie:m})=>{count++;assert.equal(m.id,'hua_series-season-2');assert.equal(m.mal_id,12);};
+  again.sources.hikka_ua.full(p,ok,assert.fail);
+  again.sources.hikka_ua.full(p,ok,assert.fail);
+  assert.equal(again.queue.length,1);
+  again.reply({slug:c.slug,mal_id:12,title_en:'Series Season 2',media_type:'tv'});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(count,1);
+}
+console.log('OK · fallback metadata, IDs, request lifecycle, translation, channel order and routing');

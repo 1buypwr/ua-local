@@ -153,18 +153,115 @@
         source:source,page:page,url:kind,huaType:p.huaType,slug:p.slug,query:p.query});
     },function(e){if(fail)fail(e);else ok({results:[]});});
   }
-  function feed(p,ok,fail){
-    var type=['movie','tv'].includes(p.url)?p.url:null;
-    var rows=(type?['top','ua','soon']:['ongoing','ua','schedule','top','soon']).map(function(url){
-      return function(cb){list({url:url,huaType:type},cb,function(){cb(null);});};
+  var defaults=['ongoing','ua','schedule','top','soon'];
+  function homeLayout(){
+    var stored=S.get('hua_channels_v1',{})||{},order=[];
+    function keys(field){return Array.isArray(stored[field])?stored[field].filter(function(k){return defaults.includes(k);}):[];}
+    keys('order').concat(defaults).forEach(function(k){
+      if(defaults.includes(k)&&!order.includes(k))order.push(k);
     });
-    function next(done,empty){L.Api.partNext(rows,3,done,empty||function(){done([]);});}
+    var hidden=keys('hidden');
+    if(order.every(function(k){return hidden.includes(k);}))hidden=[];
+    return {order:order,hidden:hidden,shared:keys('shared')};
+  }
+  function manageChannels(){
+    var prev=L.Controller.enabled().name,state=homeLayout();
+    function back(){L.Controller.toggle(prev);}
+    function save(key){S.set('hua_channels_v1',state);menu(key);}
+    function menu(selected){
+      var visible=state.order.filter(function(k){return !state.hidden.includes(k);});
+      var items=state.order.map(function(k){
+        var n=visible.indexOf(k);
+        return {key:k,title:lines[k],selected:k===selected,subtitle:(n<0?'Вимкнено':'Позиція '+(n+1))+
+          (state.shared.includes(k)?' · Також на інших головних':' · Лише Hikka')};
+      });
+      items.push({title:'Відновити початкові налаштування'});
+      L.Select.show({title:'Канали Hikka UA',items:items,onBack:back,onSelect:function(item){
+        var k=item.key,n=visible.indexOf(k),shared=state.shared.includes(k);
+        function again(){menu(k);}
+        if(!k)return L.Select.show({title:'Відновити канали Hikka?',items:[{title:'Скасувати'},{title:'Відновити',reset:true}],
+          onBack:again,onSelect:function(x){
+            if(!x.reset)return again();
+            state={order:defaults.slice(),hidden:[],shared:[]};save();
+          }});
+        var actions=[{title:n<0?'Увімкнути':'Вимкнути'}];
+        if(n>0)actions.push({title:'↑ Перемістити вище',step:-1});
+        if(n>=0&&n<visible.length-1)actions.push({title:'↓ Перемістити нижче',step:1});
+        if(n>=0)actions.push({title:shared?'Показувати лише в Hikka':'Показувати також на інших головних',share:true});
+        L.Select.show({title:lines[k],items:actions,onBack:again,onSelect:function(a){
+          if(a.step){
+            var other=visible[n+a.step],idx=state.order.indexOf(other);
+            state.order[state.order.indexOf(k)]=other;
+            state.order[idx]=k;
+          }else if(a.share){
+            if(shared)state.shared.splice(state.shared.indexOf(k),1);
+            else {state.shared.push(k);S.set('content_rows_hikka_ua_'+k,true);}
+          }else if(n<0)state.hidden.splice(state.hidden.indexOf(k),1);
+          else if(visible.length===1){note('Залиште хоча б один канал Hikka');return again();}
+          else state.hidden.push(k);
+          save(k);
+        }});
+      }});
+    }
+    menu();
+  }
+  function loader(url,type,shared){
+    return function(cb){
+      list({url:url,huaType:type},function(data){
+        if(shared)data.title='Hikka UA · '+data.title;
+        cb(data);
+      },function(){cb(null);});
+    };
+  }
+  function registerChannels(){
+    if(!L.ContentRows||!L.ContentRows.add)return;
+    var state=homeLayout();
+    state.order.filter(function(k){return state.shared.includes(k)&&!state.hidden.includes(k);}).forEach(function(k,i){
+      L.ContentRows.add({name:'hikka_ua_'+k,title:'Hikka UA · '+lines[k],index:4+i*3,screen:['main'],
+        call:function(p){
+          if(p.source===source||L.Account&&L.Account.Permit&&L.Account.Permit.child)return [];
+          return loader(k,null,true);
+        }});
+    });
+  }
+  function feed(p,ok,fail,main){
+    var R=L.ContentRows,type=main?null:['movie','tv'].includes(p.url)?p.url:null;
+    var state=homeLayout();
+    var keys=main?state.order.filter(function(k){return !state.hidden.includes(k);}):type?['top','ua','soon']:defaults;
+    var tasks=keys.map(function(k){
+      var load=loader(k,type,false);
+      return main&&R&&R.named?R.named('hua_main_'+k,'Hikka UA · '+lines[k],load):load;
+    });
+    if(main&&R&&R.call){
+      if(!p.source)p.source=source;
+      R.call('main',p,tasks);
+      // Lampa falls back to the active source for cards without a source.
+      tasks.forEach(function(task,i){
+        var wrap=function(next){
+          function deliver(row){
+            if(row&&Array.isArray(row.results)){
+              row=Object.assign({},row,{results:row.results.map(function(c){
+                if(!c||c.source||!(+c.id>0))return c;
+                var target=!row.watches&&row.source&&row.source!==source&&L.Api.sources[row.source];
+                return Object.assign({},c,{source:target&&target.full?row.source:'tmdb'});
+              })});
+            }
+            next(row);
+          }
+          if(typeof task==='function')task(deliver);else deliver(task);
+        };
+        wrap.row_name=task&&task.row_name;
+        wrap.row_title=task&&task.row_title;
+        tasks[i]=wrap;
+      });
+    }
+    function next(done,empty){L.Api.partNext(tasks,3,done,empty||function(){done([]);});}
     next(ok,fail);return next;
   }
   var opening=new Set();
   function cancelFull(owner){
     opening.forEach(function(job){
-      if(owner&&job.owner!==owner)return;
+      if(owner&&job.owner!==(owner.activity||owner))return;
       opening.delete(job);
       clearTimeout(job.previewTimer);
       if(job.cancel)job.cancel();
@@ -201,16 +298,23 @@
         if(selected[k]!=null&&selected[k]!==''&&k!=='activity'&&k!=='card'&&k!=='movie')original[k]=selected[k];
       });
     }
-    var job={owner:p};
+    var owner=p.activity||p;
+    var duplicate=Array.from(opening).find(function(x){return x.owner===owner&&x.slug===slug;});
+    if(duplicate){duplicate.ok=ok;duplicate.fail=fail;return;}
+    var job={owner:owner,slug:slug,ok:ok,fail:fail};
     cancelFull(p);
     opening.add(job);
     function error(e){
-      if(fail)fail(e);
+      if(job.fail)job.fail(e);
       else if(L.Noty)note(e.message);
     }
     function show(movie){
       if(!opening.delete(job))return;
       clearTimeout(job.previewTimer);
+      movie.id='hua_'+slug;
+      movie.slug=slug;
+      movie.source=source;
+      movie.method=movie.media_type=movie.name||movie.method==='tv'||movie.media_type==='tv'?'tv':'movie';
       movie.title=str(movie.title||movie.name||original.title||original.name||slug);
       movie.original_title=str(movie.original_title||movie.original_name||movie.title);
       movie.overview=str(movie.overview||original.overview||'').trim()||'Опис відсутній у Hikka.';
@@ -230,7 +334,8 @@
       movie.production_companies=rows(movie.production_companies);
       movie.genres=rows(movie.genres);
       try{
-        ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
+        p.card=movie;p.id=movie.id;p.slug=slug;p.source=source;p.method=movie.method;
+        job.ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},recomend:{results:[]},
           collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
       }catch(e){
         // A full/complite listener can throw after Lampa already mounted the card.
@@ -241,7 +346,7 @@
           if(mounted&&p.activity.loader)p.activity.loader(false);
         }catch(ignore){}
         if(L.Noty)note((mounted?'Помилка після відкриття':'Помилка картки')+' · '+str(e&&e.message).slice(0,120));
-        if(!mounted&&fail)fail(e);
+        if(!mounted&&job.fail)job.fail(e);
       }
     }
     function fallback(e){
@@ -355,9 +460,10 @@
   }
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
-    var provider={main:feed,category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
+    var provider={main:function(p,ok,fail){return feed(p,ok,fail,true);},category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
       clear:function(){cancelFull();},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
     L.Api.sources[source]=provider;
+    registerChannels();
     var choices=L.Params.values.source||{tmdb:'TMDB'};
     choices[source]='Hikka UA';L.Params.select('source',choices,(L.Params.defaults||{}).source||'tmdb');
     var icon='<svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 3h5v7h8V3h5v18h-5v-7H8v7H3z"/></svg>';
@@ -366,6 +472,9 @@
     function button(key,title,fn){
       A.addParam({component:source,param:{name:'hua_'+key,type:'button'},field:{name:title},onChange:fn});
     }
+    A.addParam({component:source,param:{name:'hua_channels_edit',type:'button'},
+      field:{name:'Канали Hikka UA',description:'Змініть порядок або видимість. Для інших головних перезапустіть Lampa. Штатний порядок має пріоритет.'},
+      onChange:manageChannels});
     ['ongoing','ua','schedule','top','soon','library'].forEach(function(k){button(k,lines[k],function(){open(k);});});
     button('account','Перевірити акаунт Hikka',function(){
       request({action:'me'}).then(function(x){note(str(x.username));},function(e){note(e.message);});

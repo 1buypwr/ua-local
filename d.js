@@ -57,14 +57,30 @@
         } catch (err) { if (requests.has(url)) end(null); else throw err; }
     }
     function clear() {
+        stopOpening();
         requests.forEach(function (job,key) {
             requests.delete(key);
             clearTimeout(job.timer);
             job.net.clear();
         });
     }
-    function tm(path, args, cb) {
-        request(L.TMDB.api(path+'?'+params(copy(args,{language:S.field('tmdb_lang') || 'uk-UA',api_key:L.TMDB.key()}))),cb);
+    function tm(path, args, cb, lang) {
+        request(L.TMDB.api(path+'?'+params(copy(args,{language:lang || S.field('tmdb_lang') || 'uk-UA',api_key:L.TMDB.key()}))),cb);
+    }
+    // Translate a whole page in one request. Ranking can differ by language.
+    function translatePage(path, args, cards, done) {
+        var lang=S.field('tmdb_lang') || 'uk-UA';
+        if (/^en(-|$)/i.test(lang) || !cards.some(function (c) { return asian.test(c.name); })) return done(cards);
+        tm(path,args,function (en) {
+            var names={};
+            if (en && Array.isArray(en.results)) en.results.forEach(function (row) {
+                if (row && +row.id && row.name && !asian.test(row.name)) names[row.id]=row.name;
+            });
+            cards.forEach(function (c) {
+                if (asian.test(c.name) && names[c.id]) c.title=c.name=names[c.id];
+            });
+            done(cards);
+        },'en-US');
     }
     function suitable(c, history) {
         if (!c || c.adult || c.mal_id || c.source === 'hikka_ua' || c.media_type === 'movie') return false;
@@ -82,6 +98,7 @@
     }
     function kbCard(d) {
         var title = d.name_uk || d.name_en || d.name_original;
+        if (asian.test(title) && d.name_en && !asian.test(d.name_en)) title=d.name_en;
         return {id:'kb_'+d.id,kinobaza_id:+d.id,slug:d.slug,source:ID,media_type:'tv',method:'tv',
             title:title,name:title,original_name:d.name_original,original_title:d.name_original,
             overview:d.plot_uk || d.plot_en || '',first_air_date:d.released_en || String(d.year || ''),
@@ -96,6 +113,7 @@
         return (F.full().card || []).filter(function (c) {
             return c && (c.name || c.original_name) && suitable(c,true);
         }).map(function (c) {
+            c = restoreCard(c);
             var id = +(c.themoviedb_id || c.tmdb_id || ((!c.source || /^(tmdb|cub)$/.test(c.source)) && c.id));
             var key = id || -c.kinobaza_id;
             if (!key || seen[key]) return null;
@@ -112,9 +130,10 @@
             var seed = items.find(function (x) { return x.id>0 && !x.flags.thrown && (x.flags.like || x.flags.history || x.flags.viewed || x.flags.look); });
             if (!seed) return done([]);
             return tm('tv/'+seed.id+'/recommendations',{page:1},function (data) {
-                done((data && data.results || []).filter(function (c) {
+                var matches=(data && data.results || []).filter(function (c) {
                     return suitable(c) && !items.some(function (x) { return x.id===c.id; });
-                }).map(tv));
+                }).map(tv);
+                translatePage("tv/"+seed.id+"/recommendations",{page:1},matches,done);
             });
         }
         var rows = [];
@@ -148,9 +167,11 @@
         var kbFilter = byCountry ? 'type=2&countries%5B%5D='+countries[key]+'&exclude_genres%5B%5D=12&exclude_genres%5B%5D=20' : audioQuery;
         if (!q && (key==='audio' || byCountry)) return request(KB+'?'+kbFilter+'&page='+page,function (d) {
             if (!d || !Array.isArray(d.data)) return fail();
-            show(d.data.filter(function (c) {
+            var items=d.data.filter(function (c) {
                 return c && c.slug && +c.id && +c.number_of_episodes && (byCountry || (+c.has_ukr_translation && !+c.has_only_subtitles)) && asian.test(c.name_original || '');
-            }).map(kbCard),Math.ceil(d.total/30)||1);
+            }).map(kbCard);
+            rememberCards(items);
+            show(items,Math.ceil(d.total/30)||1);
         });
         var args={page:page,include_adult:false,with_origin_country:Object.keys(regions).join('|'),
             with_type:'2|4',without_genres:'16,99,10762,10763,10764,10767',without_keywords:'210024,317204,194610,191498,300454',
@@ -176,41 +197,143 @@
                 if (key==='soon') cards.forEach(function (c) { c.promo=(c.first_air_date || '').split('-').reverse().join('.'); });
                 if (q && !cards.length && n<pages && n<page+2) return load(n+1);
                 if (q) page=n;
-                show(cards,pages);
+                translatePage(q ? 'search/tv' : 'discover/tv',args,cards,function (translated) {
+                    show(translated,pages);
+                });
             });
         }
         load(page);
     }
-    function full(p,ok,fail) {
-        var c=p.card || p.movie || p;
+    // Both plugins can run alone. Lampa strips slug and external IDs from saved cards.
+    var refsKey = 'kbua_title_refs_v1';
+    function references() {
+        var refs = S.get(refsKey, {});
+        return refs && typeof refs === 'object' && !Array.isArray(refs) ? refs : {};
+    }
+    function rememberCards(cards) {
+        var refs = references(), changed = false;
+        cards.forEach(function (c) {
+            if (!c || !(+c.kinobaza_id > 0) || !/^[\w-]+$/.test(c.slug || '')) return;
+            var key = 'kb_' + c.kinobaza_id, old = refs[key] || {};
+            var tm = +c.themoviedb_id || +old.tm || 0;
+            if (old.slug !== c.slug || old.tm !== tm) {
+                delete refs[key];
+                refs[key] = {slug:c.slug, tm:tm};
+                changed = true;
+            }
+            if (tm) c.tmdb_id = c.themoviedb_id = tm;
+        });
+        if (changed) {
+            var keys = Object.keys(refs);
+            keys.slice(0, Math.max(0, keys.length - 800)).forEach(function (key) { delete refs[key]; });
+            try { S.set(refsKey, refs); } catch (ignore) {}
+        }
+    }
+    function restoreCard(c) {
+        var id = +c.kinobaza_id || (/^kb_\d+$/.test(c.id) && +c.id.slice(3));
+        if (!id) return copy(c);
+        var ref = references()['kb_' + id] || {};
+        var item = copy(c, {kinobaza_id:id, slug:c.slug || ref.slug});
+        if (+ref.tm > 0) item.tmdb_id = item.themoviedb_id = +ref.tm;
+        return item;
+    }
+    function readyMovie(raw, details) {
+        var m = copy(raw), d = details || {};
+        function labels(list, field) {
+            return (Array.isArray(list) ? list : []).filter(Boolean).map(function (item) {
+                return {name:item[field] || item.name || '', id:item.id};
+            });
+        }
+        m.title = m.title || m.name || d.name_uk || d.name_en || d.slug || '';
+        m.original_title = m.original_title || m.original_name || d.name_original || m.title;
+        m.genres = Array.isArray(m.genres) ? m.genres : labels(d.genres, 'title');
+        m.production_countries = Array.isArray(m.production_countries) ? m.production_countries : labels(d.countries, 'title');
+        m.production_companies = Array.isArray(m.production_companies) ? m.production_companies : [];
+        m.origin_country = Array.isArray(m.origin_country) ? m.origin_country : [];
+        m.original_language = m.original_language || d.original_language || '';
+        m.method = m.media_type = m.name || m.method === 'tv' || m.media_type === 'tv' ? 'tv' : 'movie';
+        if (m.method === 'tv') {
+            m.name = m.name || m.title;
+            m.original_name = m.original_name || m.original_title;
+            m.seasons = Array.isArray(m.seasons) ? m.seasons : [];
+        }
+        if (m.source === 'tmdb' && +m.id > 0) m.tmdb_id = m.themoviedb_id = m.id = +m.id;
+        return m;
+    }
+
+    // An activity can request the same card twice, or close before the network completes.
+    var openings = new Map();
+    function stopOpening(p) {
+        var owner = p && (p.activity || p);
+        openings.forEach(function (job, key) {
+            if (!owner || key === owner) job.cancel();
+        });
+    }
+    function full(p, ok, fail) {
+        var owner = p.activity || p, card = p.card || p.movie || p;
+        var id = [card.method || p.method, card.id || p.id, card.slug || p.slug].join('/');
+        var before = openings.get(owner);
+        if (before && before.id === id) { before.ok = ok; before.fail = fail; return; }
+        if (before) before.cancel();
+        var job = {id:id, ok:ok, fail:fail, cancel:function () {
+            if (openings.get(owner) !== job) return;
+            clearTimeout(job.timer);
+            openings.delete(owner);
+        }};
+        openings.set(owner, job);
+        job.active = function () { return openings.get(owner) === job; };
+        function reject() {
+            if (!job.active()) return;
+            job.cancel();
+            if (job.fail) job.fail();
+        }
+        function resolve(data) {
+            if (!job.active()) return;
+            if (!data || !data.movie) return reject();
+            job.cancel();
+            var m = readyMovie(data.movie);
+            p.card = m; p.source = m.source; p.id = m.id; p.method = m.method;
+            job.ok(copy(data, {movie:m}));
+        }
+        try { loadFull(p, resolve, reject, job); }
+        catch (e) { if (job.active()) reject(); else throw e; }
+    }
+
+    function loadFull(p,ok,fail,job) {
+        var c=restoreCard(p.card || p.movie || p);
         if (c.source==='tmdb' || !c.slug && +c.id>0) return T.full(copy(p,{source:'tmdb',method:'tv'}),ok,fail);
-        if (!c.slug || !/^[\w-]+$/.test(c.slug)) return fail();
         var kb=L.Api.sources.kbua_channels;
         if (kb && kb.full) return kb.full(p,ok,fail);
-        request(KB+'/'+encodeURIComponent(c.slug),function (d) {
-            if (d && +d.id!==+c.kinobaza_id) return fail();
-            var movie=d ? kbCard(d) : c;
-            var closed=false, timer;
-            function finish(data) {
-                if (closed) return;
-                closed=true;
-                clearTimeout(timer);
-                if (data && data.movie && +data.movie.id===+movie.id) {
-                    movie=copy(data.movie,{slug:c.slug,kinobaza_id:c.kinobaza_id,source:'tmdb',tmdb_id:movie.id,themoviedb_id:movie.id});
-                    if (d.name_uk) movie.name=movie.title=d.name_uk;
-                    if (d.plot_uk) movie.overview=d.plot_uk;
-                    data=copy(data,{movie:movie});
-                } else data={movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},
-                    recomend:{results:[]},collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null};
-                p.card=movie; p.source=movie.source; p.id=movie.id; p.method='tv';
-                ok(data);
-            }
-            if (!d || !(+d.themoviedb_id>0) || +d.type_tmdb!==2) return finish();
-            movie=tv(copy(movie,{id:+d.themoviedb_id}));
-            timer=setTimeout(finish,11000);
-            try { T.full(copy(p,{card:movie,id:movie.id,source:'tmdb',method:'tv'}),finish,function () { finish(); }); }
-            catch (e) { if (!closed) finish(); else throw e; }
+        if (c.slug && /^[\w-]+$/.test(c.slug)) return request(KB+'/'+encodeURIComponent(c.slug),details);
+        if (!c.kinobaza_id || !c.name) return fail();
+        request(KB+'?q='+encodeURIComponent(c.original_name || c.name)+'&page=1',function (list) {
+            if (!job.active()) return;
+            var match=(list && list.data || []).find(function (r) { return +r.id===c.kinobaza_id; });
+            if (match && /^[\w-]+$/.test(match.slug || '')) request(KB+'/'+match.slug,details);
+            else details(null);
         });
+        function details(d) {
+            if (!job.active()) return;
+            if (d && (+d.id!==+c.kinobaza_id || +d.type_tmdb===1)) return fail();
+            var movie=readyMovie(d ? kbCard(d) : c,d);
+            if (d && +d.themoviedb_id>0) movie.themoviedb_id=+d.themoviedb_id;
+            rememberCards([movie]);
+            function finish(data) {
+                if (!job.active()) return;
+                if (data && data.movie && +data.movie.id===+movie.id) {
+                    var m=copy(data.movie,{slug:movie.slug,kinobaza_id:movie.kinobaza_id,source:'tmdb',method:'tv'});
+                    if (d && d.name_uk) m.name=m.title=movie.name;
+                    if (d && d.plot_uk) m.overview=d.plot_uk;
+                    ok(copy(data,{movie:readyMovie(m,d)}));
+                } else ok({movie:movie,persons:{cast:[],crew:[]},videos:{results:[]},simular:{results:[]},
+                    recomend:{results:[]},collection:{results:[]},reactions:{result:[]},episodes:null,discuss:null});
+            }
+            if (!(movie.themoviedb_id>0)) return finish();
+            movie=tv(copy(movie,{id:+movie.themoviedb_id}));
+            job.timer=setTimeout(finish,11000);
+            try { T.full(copy(p,{card:movie,id:movie.id,source:'tmdb',method:'tv'}),finish,function () { finish(); }); }
+            catch (e) { if (job.active()) finish(); else throw e; }
+        }
     }
     function seasons(c,from,ok) {
         if (c.source==='tmdb') return T.seasons(c,from,ok);
@@ -363,6 +486,9 @@
             manage('catalog','Канали каталогу Dorama UA');
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_open',type:'button'},field:{name:'Відкрити каталог'},onChange:open});
         }
+        L.Listener.follow('activity',function (e) {
+            if (e.type==='destroy' && e.object) stopOpening(e.object);
+        });
         L.Listener.follow('menu',function (e) { if (e.type==='start') menu(e.body); });
         if (w.appready) menu(); else L.Listener.follow('app',function (e) { if (e.type==='ready') menu(); });
         w.__doramaUA='1.0.0';
