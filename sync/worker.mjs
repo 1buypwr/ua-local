@@ -237,7 +237,7 @@ async function webhook(msg,env,sql){
   }else
   if(cmd==='/status'){
     const o=await prefs(sql,owner);
-    text='Sync 1.6.1 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
+    text='Sync 1.7.0 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
       '\nCron UTC: '+(o.last_run?new Date(o.last_run).toISOString():'ще не запускався')+
       '\nАвтокопія UTC: '+(o.last_backup?new Date(o.last_backup).toISOString():'немає');
     if(o.hd){
@@ -313,6 +313,12 @@ function valid(r){
   if(/^s:[a-f0-9]{16}:[0-9]{8}$/.test(r.key))return Number.isSafeInteger(r.seconds)&&r.seconds>=0&&r.seconds<=100000;
   if(/^t:-?\d{1,20}$/.test(r.key))return [r.time,r.duration,r.percent].every(x=>Number.isFinite(x)&&x>=0)
     &&r.time<=r.duration&&r.percent<=100&&r.duration<1e8;
+  if(/^m:[78][0-9]{15}$/.test(r.key)){
+    if(r.deleted===true)return true;
+    const bounded=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max;
+    return !r.deleted&&bounded(r.to,999)&&bounded(r.offset,9999)&&bounded(r.tmdb,2147483647)&&
+      Array.isArray(r.lengths)&&r.lengths.length<=100&&r.lengths.every(x=>bounded(x,5000)&&x>0);
+  }
   if(r.deleted!==undefined&&typeof r.deleted!=='boolean')return false;
   if(r.key==='a:tags')return Array.isArray(r.tags)&&r.tags.length<=6&&r.tags.every(t=>audioTags.includes(t));
   if(/^a:(movie|tv):[\w-]{1,80}$/.test(r.key))return !!r.card&&String(r.card.themoviedb_id||r.card.id)===r.key.split(':')[2]&&
@@ -374,7 +380,7 @@ async function releases(env){
   const shows=new Map();
   for(const {body} of results){
     const {card:c,key}=JSON.parse(body),tag=key.split(':')[1];
-    const id=Number(c.themoviedb_id||((!c.source||c.source==='tmdb'||c.source==='cub')&&c.id)||-c.kinobaza_id);
+    const id=Number(c.themoviedb_id||c.tmdb_id||((!c.source||/^(tmdb|cub|lnum|num)$/i.test(c.source))&&c.id)||-c.kinobaza_id);
     if(!Number.isSafeInteger(id)||!id||shows.has(id)||!['look','continued','viewed','thrown','wath','scheduled'].includes(tag))continue;
     shows.set(id,['look','continued','viewed'].includes(tag)?c:null);
   }
@@ -455,7 +461,7 @@ export default {
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.6.1',audioRules:true,hikka:true});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.7.0',episodeMaps:true,audioRules:true,hikka:true});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){

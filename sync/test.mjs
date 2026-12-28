@@ -48,14 +48,15 @@ try{
         this.status=r.status;this.responseText=await r.text();this.onload();
       }
     }
-    const Lampa={SettingsApi:{addComponent(){},addParam:p=>actions[p.param.name]=p.onChange},
-      Storage:{set(){},get:(k,v)=>k==='sync_server'?'https://sync.test':v},Controller:{enabled:()=>({}),toggle(){}},
+    const win={addEventListener(){}},prefs={};
+    const Lampa={Utils:{hash:t=>String(t.length)},SettingsApi:{addComponent(){},addParam:p=>actions[p.param.name]=p.onChange},
+      Storage:{set:(k,v)=>prefs[k]=v,get:(k,v)=>k==='sync_server'?'https://sync.test':prefs[k]??v},Controller:{enabled:()=>({}),toggle(){}},
       Select:{show:m=>menu=m},Input:{edit:(opts,fn)=>fn(opts.layout?code:'Кіно')},Player:{listener},PlayerVideo:{listener},
       Favorite:{listener,full:()=>full,read(){},check:c=>Object.fromEntries(['book','history','like'].map(t=>[t,full[t].includes(c.id)])),
-        add(tag,c){marks.push([tag,c.id]);full[tag].unshift(c.id);full.card.push(c);events.add({where:tag,card:c});},
+        add(tag,c){marks.push([tag,c.id]);(full[tag]||=[]).unshift(c.id);full.card.push(c);events.add({where:tag,card:c});},
         remove(tag,c){full[tag]=full[tag].filter(id=>id!==c.id);events.remove({where:tag,card:c,method:'id'});}},
       Timeline:{listener,view:h=>times[h],update:r=>times[r.hash]=r},Noty:{show(){}}};
-    vm.runInNewContext(readFileSync('../sync.js','utf8'),{Lampa,window:{addEventListener(){}},
+    vm.runInNewContext(readFileSync('../sync.js','utf8'),{Lampa,window:win,
       localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},setInterval(){},setTimeout(){},XMLHttpRequest:XHR});
     const state=()=>JSON.parse(store.sync_d1_0||'{}');
     async function wait(predicate){
@@ -64,7 +65,7 @@ try{
     }
     actions.sync_pair();await wait(()=>state().last);
     assert.equal((await post('pair',{code})).status,403);
-    return {state,events,times,marks,actions,wait,full,choose:i=>menu.onSelect(menu.items[i]),refresh:()=>actions.sync_restore()};
+    return {timeline:win.SyncEpisodes.timeline,state,events,times,marks,actions,wait,full,choose:i=>menu.onSelect(menu.items[i]),refresh:()=>actions.sync_restore()};
   }
   const a=await device();
   a.events.add({where:'book',card:{id:12,title:'Demo',url:'private'}});
@@ -83,6 +84,23 @@ try{
   assert.equal(b.times[987].percent,0);
   assert.deepEqual(b.marks,[['book',12],['history',13]]);
   const call=(d,items)=>post('sync',{version:'1.1',cursor:0,items},{Authorization:'Bearer '+d.state().token});
+  const mapping={key:'m:7012345678901234',updated:Date.now(),to:2,tmdb:123,offset:0,lengths:[12,13]};
+  assert.equal((await call(a,[mapping])).status,200);
+  const stored=await DB.prepare("SELECT body FROM records WHERE k=?").bind(mapping.key).first();
+  assert.deepEqual(JSON.parse(stored.body),mapping);
+  assert.equal((await call(b,[{...mapping,offset:-1}])).status,400);
+  assert.equal((await call(b,[{...mapping,lengths:[0]}])).status,400);
+  await b.refresh();
+  assert(!b.state().error,b.state().error);assert.equal(b.state().meta[mapping.key].tmdb,123);
+  assert.equal((await call(a,[{key:mapping.key,updated:mapping.updated+100,deleted:true}])).status,200);
+  await b.refresh();assert.equal(b.state().meta[mapping.key].deleted,true);
+  const anime={source:'tmdb',id:985,name:'Series',original_name:'Series',number_of_seasons:2};
+  const rel={source:'hikka_ua',id:'hua_two',name:'Інша назва',mal_id:12345,number_of_seasons:1};
+  const track=a.timeline(anime,2,1,{syncVerified:true,mal:12345,malEpisode:1});
+  a.events.update({data:{hash:track.hash,road:{time:650,duration:1000,percent:65,season:2,episode:1}}});
+  await a.refresh();await b.refresh();
+  assert.equal(b.timeline(rel,1,1).time,650);
+  assert.equal(b.timeline({...rel,mal_id:23456},1,1).time,0);
   const page=await (await call(a,[{key:'t:123',time:4,duration:20,percent:20,updated:1}])).json();
   assert.equal(page.items.find(r=>r.key==='t:123').time,5077);
   assert(!JSON.stringify(page).includes('private'));
@@ -199,7 +217,8 @@ try{
   await call(b,[{...stat,key:'s:aaaa1234aaaa1234:20261221',seconds:40}]);
   const stats=await (await call(b,[])).json();
   assert.equal(stats.items.reduce((total,r)=>total+(r.seconds||0),0),200);
-  assert((await tg('/status')).includes('1.6'));
+  assert((await tg('/status')).includes('1.7.0'));
+  await b.refresh();assert(!b.state().error,b.state().error);
   const hua=q=>post('hikka',q,{Authorization:'Bearer '+a.state().token});
   assert.equal((await post('hikka',{action:'me'})).status,401);
   assert.equal((await hua({action:'me'})).status,403);

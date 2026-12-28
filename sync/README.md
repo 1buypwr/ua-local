@@ -1,4 +1,6 @@
-# Sync 1.4 для Lampa та Siaivo
+# Sync 1.5.0 для Lampa та Siaivo
+
+[Нумерація серій, оновлення клієнта 1.5.0 і Worker 1.7.0](UPDATE-SYNC-1.5.0.md)
 
 [Worker 1.6 · KinoTron, Eneyida й AnimeUA](UPDATE-1.6.md)
 

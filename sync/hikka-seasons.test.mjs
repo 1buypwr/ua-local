@@ -61,10 +61,25 @@ assert.equal(env.summary(two).count,13);
 assert.equal(env.summary({...two,seasons:undefined,episodes_released:4}).all.length,4);
 assert.equal(env.summary({...two,episodes_released:0}).all.length,0);
 const shared={...two,original_name:one.original_name,original_title:one.original_title};
-assert.equal(env.summary(shared).count,0);
+assert.equal(env.summary(shared).count,12); // Same release keeps scoped marks, excluding the name-only legacy entry.
+assert.equal(env.summary({...shared,id:'hua_other',slug:'other-season-2',mal_id:99999}).count,0);
 assert.equal(env.displaySeason({...two,source:'tmdb'},1),1);
 assert.equal(env.displaySeason({...two,number_of_seasons:2},1),1);
 assert.equal(env.seasonHint('Sakamoto Days Part 2'),0);
 assert.equal(env.seasonHint('show-2nd-season-513abc'),2);
 assert.equal(env.seasonHint('Аніме (3 сезон)'),3);
 console.log('OK Solo Leveling: independent marks, status, undo, player numbering and aired limits');
+// Remote-only mapping, resetting it, and selecting a missing season.
+open(two);select('Зіставлення сезонів…');select('Сезон 2');select('Вибрати сезон');select('Сезон 3');
+assert.equal(env.coords(two,1,1).s,3);
+open(two);select('Зіставлення сезонів…');select('Сезон 2 → S3E1');select('Повернути локальну нумерацію');
+assert.equal(env.summary(two).count,13);
+const normal={id:321,name:'Series',original_name:'Series',number_of_seasons:2,source:'tmdb',
+  seasons:[0,1,2].map(season_number=>({season_number,episode_count:1}))};
+open(normal);select('Зіставлення сезонів…');select('Якщо плеєр не вказує сезон…');select('Сезон 2');
+assert.equal(env.playerTimeline(normal,null,1).hash,env.point(normal,2,1).hash);
+toggle(normal,'Сезон 1');assert.equal(env.status(normal),'look');
+toggle(normal,'Сезон 2');assert.equal(env.status(normal),'viewed');
+toggle(normal,'Спецвипуски');toggle(normal,'✓ Спецвипуски');
+assert.equal(env.status(normal),'viewed');
+assert.equal(env.summary(normal).count,2);

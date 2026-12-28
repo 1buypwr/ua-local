@@ -2893,7 +2893,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             var num=Number(ep.number),pos=layout?layout(num):{season:1,number:num};
             if(serial&&!(num>0))return;
             items.push({group:voice,episode:serial?pos.number:null,season:serial?pos.season:null,
-              referrer:url,mal:Number((d.externalLinks||{}).malId),malEpisode:serial?num:null,
+              referrer:url,syncVerified:!!d.uaPart,mal:Number((d.externalLinks||{}).malId),malEpisode:serial?num:null,
               title:serial?'Серія '+pos.number:d.details.names.name,url:link});
           });
         });
@@ -3315,6 +3315,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function timeline(movie,season,it,index,series){
     var name=movie.original_name||movie.original_title||movie.name||movie.title||String(movie.id);
     var n=series?Number(it.episode!=null?it.episode:index+1):null;
+    if(series&&window.SyncEpisodes&&window.SyncEpisodes.timeline&&Lampa.Timeline){
+      return window.SyncEpisodes.timeline(movie,season,n,it);
+    }
     var s=series?Number(season||1):null;
     var key=series?[s,s>10?':':'',n,name].join(''):name;
     var hash=Lampa.Utils&&Lampa.Utils.hash?Lampa.Utils.hash(key):key;
@@ -4374,7 +4377,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             var video={title:clean(page.series?'Серія '+num+(ep&&ep.name?' · '+ep.name:''):item.title||page.p.title),
               uaLocal:true,card:movie,timeline:timeline(movie,season,item,index,page.series)};
             if(page.series){
-              video.season=Number(season||1);video.episode=Number(num);
+              if(!video.timeline.syncUnknown){
+                video.season=video.timeline.season!=null?video.timeline.season:Number(season||1);
+                video.episode=video.timeline.episode!=null?video.timeline.episode:Number(num);
+              }
               video.thumbnail=artwork(ep&&ep.still_path||movie.backdrop_path,'w300');
             }
             if(index===n)applyStream(video,result);
