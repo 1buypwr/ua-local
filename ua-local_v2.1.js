@@ -1,4 +1,4 @@
-/* ua-local_v2.1 2.1 | Lampa NextGen | GitHub Pages */
+/* ua-local_v2.2 2.2 | Lampa NextGen | GitHub Pages */
 /* UA Local | бібліотека UAKino з наданого uakino.txt */
 (function () {
 function _slicedToArray(r, e) { return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest(); }
@@ -1537,7 +1537,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                             };
                           case 12:
                             throw Object.assign(new Error('не вдалося знайти відео в плеєрі' + (enc ? ' (шифр ' + enc + ')' : '')), {
-                              status: 404
+                              noPlayer: true
                             });
                           case 13:
                             if (!p.folders) {
@@ -1573,7 +1573,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                               at: Date.now()
                             };
                             throw Object.assign(new Error('порожнє посилання на відео'), {
-                              status: 404
+                              noPlayer: true
                             });
                           case 15:
                             return _context8.a(2, s);
@@ -1651,7 +1651,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                       break;
                     }
                     throw Object.assign(new Error(name + ': для цієї серії на сайті лише трейлер — серія ще не вийшла або сайт показує її тільки з українського IP'), {
-                      status: 404
+                      noPlayer: true
                     });
                   case 12:
                     if (!errors.length) _lastFail = {
@@ -1660,7 +1660,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                       at: Date.now()
                     };
                     throw Object.assign(new Error(name + ': плеєр на сторінці серії не знайдено (' + (errors.join('; ') || 'iframe/хости: ' + (players.seen.join(', ') || 'немає')) + ')'), {
-                      status: 404
+                      noPlayer: true
                     });
                   case 13:
                     return _context0.a(2);
@@ -1969,7 +1969,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                               break;
                             }
                             throw Object.assign(new Error(name + ': на сторінці лише трейлер — відео ще не вийшло або сайт не показує його з цього IP (лише з українського)'), {
-                              status: 404
+                              noPlayer: true
                             });
                           case 30:
                             diag = [];
@@ -1983,7 +1983,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                               at: Date.now()
                             };
                             throw Object.assign(new Error(name + ': відео на сторінці не знайдено (' + diag.join('; ') + ')'), {
-                              status: 404
+                              noPlayer: true
                             });
                           case 31:
                             filmTitle = String(page.title || '').replace(/\s+(дивит[иь]с[яь]|смотреть|онлайн)(\s.*)?$/i, '');
@@ -2043,7 +2043,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                       break;
                     }
                     throw Object.assign(new Error('немає запасу'), {
-                      status: 404
+                      noPlayer: true
                     });
                   case 1:
                     referer = String(b.page || host + '/');
@@ -2168,7 +2168,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                       break;
                     }
                     throw Object.assign(new Error(name + ': сайт недоступний, а збережених плеєрів немає'), {
-                      status: 404
+                      noPlayer: true
                     });
                   case 19:
                     return _context14.a(2, {
@@ -2452,6 +2452,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }();
   if (window.uaLocalLoaded) return;
   window.uaLocalLoaded = true;
+  window.uaLocalVersion = '2.2';
   // Lampa adapters based on public catalog formats in CakesTwix/cloudstream-extensions-uk.
   // Only metadata and ordinary player pages are fetched. No Android binaries are loaded.
   // MoviesTape uses a catalog search and a separate PlayerJS frame for each release.
@@ -2642,6 +2643,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     titleCache.set(path,entry);
     return entry.promise.then(checked);
   }
+  function releaseNumber(c){
+    if(c.source!=='hikka_ua')return 1;
+    if(+c.mal_id===58567)return 2;
+    var names=[c.original_name,c.name,c.slug,c.seasons&&c.seasons[0]&&c.seasons[0].name].join(' ').replace(/[-_]/g,' ');
+    var hint=names.match(/(?:^|\s)(?:season|сезон|s)\s*0*([1-9]\d?)\b/i)||names.match(/(?:^|\s)([1-9]\d?)(?:nd|rd|th|st)?\s+(?:season|сезон)/i);
+    return hint?+hint[1]:1;
+  }
+  function soloSeries(c){
+    if(c.method==='movie'||c.media_type==='movie')return false;
+    if(c.source==='hikka_ua')return +c.mal_id===52299||+c.mal_id===58567;
+    var tm=+(c.tmdb_id||c.themoviedb_id||(/^(tmdb|cub|lnum|num)$/i.test(c.source||'tmdb')&&c.id));
+    return tm>0?tm===127532:+c.kinobaza_id===301053||c.id==='kb_301053'||/^(tt)?21209876$/.test(c.imdb_id||'');
+  }
   function animeMap(movie,serial,externalId){
     var links,dates={},parts=[],seasons=(movie.seasons||[]).filter(function(s){return s.season_number>0;})
       .sort(function(a,b){return a.season_number-b.season_number;});
@@ -2671,6 +2685,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     function place(a,ref){
       var date=Date.parse(a.startDate),s=ref&&ref['themoviedb-season'];
+      var mal=+(a.externalLinks||{}).malId;
+      if(serial&&soloSeries(movie)&&(mal===52299||mal===58567))return mal===58567?2:1;
       if(s==null&&/^(ova|special)$/i.test(a.format))s=0;
       if(s==null){
         seasons.forEach(function(v){
@@ -2701,7 +2717,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function layout(a){
       var p=a.uaPart||{season:place(a),offset:0,start:Date.parse(a.startDate)};
       var s=p.season,info=seasons.filter(function(v){return v.season_number===s;})[0];
-      var needsDate=tmdb&&s!=null&&isFinite(p.start)&&(!s||p.offset||!info||Math.abs(Date.parse(info.air_date)-p.start)>2*86400000);
+      var needsDate=!soloSeries(movie)&&tmdb&&s!=null&&isFinite(p.start)&&(!s||p.offset||!info||Math.abs(Date.parse(info.air_date)-p.start)>2*86400000);
       if(needsDate&&!dates[s])dates[s]=tmdbMeta(movie,'tv/'+movie.id+'/season/'+s);
       return Promise.resolve(dates[s]).then(function(data){
         var eps=(data&&data.episodes)||[],gap=15,index=-1;
@@ -3177,7 +3193,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function settings(){
     var api=Lampa.SettingsApi;
     if(!api||!api.addComponent||!api.addParam)return;
-    api.addComponent({component:'ua_local',name:'ua-local_v2.1',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9z"/></svg>'});
+    api.addComponent({component:'ua_local',name:'ua-local_v2.2',icon:'<svg viewBox="0 0 24 24"><path fill="currentColor" d="M5 3v18l15-9z"/></svg>'});
     api.addParam({component:'ua_local',param:{name:'ual_transport',type:'input',values:'',default:mode},
       field:{name:'Підключення',description:'auto — HAOS на цьому ж хості або напряму. direct — напряму. Можна вказати адресу власного UA Local із портом. Після зміни перезапустіть Lampa.'}});
     api.addParam({component:'ua_local',param:{name:'ual_auto_voices',type:'trigger',default:autoVoices},
@@ -3214,16 +3230,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
     return transport;
   }
-  var nativeQueue=[],nativeBusy=0;
+  var nativeQueue=[],nativeBusy=0,activeNative=null;
+  function discardClosed(){
+    nativeQueue=nativeQueue.filter(function(job){if(job.valid())return true;job.skip();return false;});
+    if(activeNative&&!activeNative.valid()&&activeNative.abort)activeNative.abort();
+  }
   function runNative(){
     while(nativeBusy<1&&nativeQueue.length){
       var work=nativeQueue.shift();
       if(!work.valid()){work.skip();continue;}
-      nativeBusy++;
+      nativeBusy++;activeNative=work;
       work.send().then(nativeFinished,nativeFinished);
     }
   }
-  function nativeFinished(){nativeBusy--;setTimeout(runNative,150);}
+  function nativeFinished(){activeNative=null;nativeBusy--;setTimeout(runNative,150);}
   function request(url,opts,valid,onQueue){
     return connect().then(function(){
       if(relay||!window.AndroidJS)return sendRequest(url,opts);
@@ -3235,14 +3255,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           skip:function(){if(onQueue)onQueue(false);reject(Error('Пошук завершено'));},
           send:function(){
             if(onQueue)onQueue(false);
-            return sendRequest(url,opts).then(resolve,reject);
+            return sendRequest(url,opts,this).then(resolve,reject);
           }
         });
         runNative();
       });
     });
   }
-  function sendRequest(url, opts) {
+  function sendRequest(url, opts, owner) {
     opts = opts || {};
     return new Promise(function(resolve,reject){
       var net = new Lampa.Reguest();
@@ -3257,6 +3277,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         reject(Error('Час очікування минув'));
         if(net.clear)net.clear();
       },17500);
+      if(owner)owner.abort=function(){
+        clearTimeout(watchdog);reject(Error('Пошук завершено'));
+        try{if(net.clear)net.clear();}catch(ignore){}
+      };
       try{net[nativeMode?'native':'silent'](target,function(text){
         clearTimeout(watchdog);resolve(text);
       },function(r){
@@ -3274,23 +3298,39 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     try{return Lampa.TMDB.image('t/p/'+size+path)||'';}catch(e){return '';}
   }
   function seasonDetails(movie,season,done){
-    var api=Lampa.TMDB;
-    if(!api || !api.api || !api.key || !/^\d+$/.test(String(movie.id)) ||
-       (movie.source && !/^(tmdb|cub)$/i.test(movie.source)))return;
-    if(!season && Number(movie.number_of_seasons)>1)return;
-    season=season||1;
-    if(!/^\d+$/.test(String(season)))return;
-    try{
-      var net=new Lampa.Reguest();
-      net.timeout(9000);
-      net.silent(api.api('tv/'+movie.id+'/season/'+season+'?api_key='+encodeURIComponent(api.key())+'&language=uk-UA'),function(json){
-        var map={};
-        if(json && Array.isArray(json.episodes)){
-          json.episodes.forEach(function(ep){map[ep.episode_number]=ep;});
-          done(map);
-        }
-      },function(){});
-    }catch(e){}
+    if(!season&&Number(movie.number_of_seasons)>1)return;
+    var s=Number(season||1),solo=soloSeries(movie);
+    if(!Number.isInteger(s)||s<0)return;
+    var tm=solo?127532:+(movie.tmdb_id||movie.themoviedb_id||(/^(tmdb|cub)$/i.test(movie.source||'tmdb')&&movie.id));
+    var data={},sources=Lampa.Api&&Lampa.Api.sources||{};
+    function add(rows,offset,prefer){
+      (rows||[]).forEach(function(ep){
+        var n=+ep.episode_number-offset;
+        if(!(n>0)||solo&&s===1&&n>12)return;
+        var old=data[n]||{};
+        data[n]=Object.assign({},old,ep,{episode_number:n,name:prefer&&old.name||ep.name||old.name,
+          still_path:ep.still_path||old.still_path});
+      });
+      done(data);
+    }
+    var slug=solo?'solo-leveling':movie.kinobaza_id&&movie.slug;
+    if(slug&&s>0&&sources.kbua_channels&&sources.kbua_channels.seasons){
+      try{
+        sources.kbua_channels.seasons({slug:slug},[s],function(result){
+          if(result&&result[s]&&Array.isArray(result[s].episodes))add(result[s].episodes,0,true);
+        });
+      }catch(ignore){}
+    }
+    if(!(tm>0))return;
+    function fetchSeason(number){
+      return tmdbMeta(movie,'tv/'+tm+'/season/'+number,'uk-UA').then(function(json){
+        return json&&Array.isArray(json.episodes)?json.episodes:[];
+      });
+    }
+    fetchSeason(s).then(function(rows){
+      if(solo&&s===2&&!rows.length)return fetchSeason(1).then(function(flat){add(flat,12);});
+      add(rows,0);
+    }).catch(function(){});
   }
   function resolution(value){
     if(!value)return 0;
@@ -3315,11 +3355,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function timeline(movie,season,it,index,series){
     var name=movie.original_name||movie.original_title||movie.name||movie.title||String(movie.id);
     var n=series?Number(it.episode!=null?it.episode:index+1):null;
-    if(series&&window.SyncEpisodes&&window.SyncEpisodes.timeline&&Lampa.Timeline){
-      return window.SyncEpisodes.timeline(movie,season,n,it);
+    if(window.SyncEpisodes&&window.SyncEpisodes.timeline&&Lampa.Timeline&&(series||window.SyncEpisodes.releaseCard)){
+      return window.SyncEpisodes.timeline(movie,series?season:0,series?n:0,it);
     }
     var s=series?Number(season||1):null;
-    var key=series?[s,s>10?':':'',n,name].join(''):name;
+    var source=String(movie.source||'tmdb').toLowerCase();
+    var tm=Number(movie.themoviedb_id||movie.tmdb_id||(/^(tmdb|cub|lnum|num)$/.test(source)&&movie.id));
+    var imdb=String(movie.imdb_id||(movie.external_ids||{}).imdb_id||'').replace(/^tt/i,'');
+    var mal=Number(movie.mal_id||movie.myanimelist_id);
+    var id=tm>0?'tmdb:'+tm:/^\d+$/.test(imdb)&&+imdb?'imdb:'+Number(imdb):mal>0?'mal:'+mal:
+      +movie.kinobaza_id>0?'kb:'+movie.kinobaza_id:source+':'+(movie.id||movie.slug||name+movie.release_date);
+    var key=series?[s,s>10?':':'',n,name].join(''):'ua:film:'+id;
     var hash=Lampa.Utils&&Lampa.Utils.hash?Lampa.Utils.hash(key):key;
     var tl=Lampa.Timeline;
     if(tl&&tl.view){
@@ -3441,59 +3487,143 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         '.ual-row i:before{content:"";position:absolute;top:28%;left:40%;border-left:.58em solid currentColor;border-top:.39em solid transparent;border-bottom:.39em solid transparent}',
         '.ual-caption{display:block;font-size:.94em;padding:.65em .8em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}',
         '@media(max-width:900px){.ual-tile{width:48.4%}}',
-        '@media(max-width:480px){.ual-tile{width:98.4%}}'
+        '@media(max-width:480px){.ual-tile{width:98.4%}}',
+        '.ual-host .ual-go:before{content:"";width:0;height:0;border-left:.66em solid currentColor;border-top:.4em solid transparent;border-bottom:.4em solid transparent;margin-right:.65em}',
+        ".ual-host{position:relative;top:var(--ual-pan,0px)}",
+        ".ual-host .ual-card{--ual-gold:var(--sk-a,#f6d585);width:100%;margin-top:1em;color:#f5f7fa;box-sizing:border-box;font-size:1em;max-height:78vh;overflow:auto;scrollbar-width:thin;padding:.25em}",
+        ".ual-host .ual-card-voices,.ual-host .ual-sources,.ual-host .ual-seasons{max-height:none;overflow:visible;padding:0;display:flex;flex-wrap:wrap;margin:0 -.18em .5em;align-content:start}",
+        ".ual-host .ual-heading{margin:.7em 0 .38em;color:#b7bcc7}",
+        ".ual-host .ual-heading:before,.ual-host .ual-meter>div,.ual-host .ual-voice em,.ual-host .ual-quality{background:var(--ual-gold)}",
+        ".ual-host .ual-card .ual-filter{font-size:.94em;padding:.76em 1.08em;background:#191b20ed;border:1px solid #ffffff24;border-radius:.4em;color:#f5f6f7;margin:.18em;display:inline-flex;align-items:center;white-space:normal}",
+        ".ual-host .ual-card .ual-source,.ual-host .ual-card [data-season]{padding:.6em 1.05em;border-radius:2em;background:#23252af5}",
+        ".ual-host .ual-card .ual-voice:after{content:\"\";margin-left:.62em;width:.45em;height:.45em;border-radius:50%;background:#53dc93;flex-shrink:0}",
+        ".ual-host .ual-card .ual-filter[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--ual-gold)!important;color:var(--ual-gold);border-color:transparent;background:#272620}",
+        ".ual-host .ual-card .ual-filter.focus,.ual-host .ual-card .ual-filter:hover,.ual-host .ual-card .ual-go{background:var(--ual-gold);color:#12151c;border-color:transparent}",
+        ".ual-host .ual-card .ual-filter.focus,.ual-host .ual-card .ual-tile.focus,.ual-host .ual-card .ual-tile:hover{box-shadow:0 0 0 .16em white!important}",
+        ".ual-host .ual-tools{display:flex;align-items:center;margin:.55em 0 .85em;flex-wrap:wrap}",
+        ".ual-host .ual-card .ual-go{border-radius:2em;padding:.67em 1.4em;font-weight:700}",
+        ".ual-host .ual-count,.ual-host .ual-loading{font-size:.93em;color:#d0d6df;margin-left:1em}",
+        ".ual-host .ual-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-gap:1.24em .86em;padding:.24em .22em .8em}",
+        ".ual-host .ual-grid .ual-tile{width:auto;min-width:0;margin:0;background:transparent;border-radius:.8em;color:#fff}",
+        ".ual-host .ual-row{overflow:hidden;border-radius:.8em}",
+        ".ual-host .ual-row:after{display:none}",
+        ".ual-host .ual-row b{left:.55em;top:.52em;bottom:auto;background:#0a1326d9;padding:.19em .5em;border-radius:.55em;font-size:.95em}",
+        ".ual-host .ual-desc{display:flex;align-items:baseline;justify-content:space-between;margin:.62em .16em .56em;font-weight:600}",
+        ".ual-host .ual-caption{font-size:1em;padding:0;margin-right:.4em;min-width:0}",
+        ".ual-host time,.ual-host .ual-facts{font-size:.85em;font-variant-numeric:tabular-nums}",
+        ".ual-host .ual-facts{margin:.62em .2em .55em;overflow:hidden;white-space:pre;text-overflow:ellipsis;color:#d5dce5}",
+        ".ual-host .ual-track{position:relative;height:.25em;border-radius:1em;overflow:hidden}",
+        ".ual-host .ual-card .ual-tile.focus{color:white;background:#ffffff0c}",
+        "@media(max-width:950px){.ual-host .ual-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+        "@media(max-width:720px),(orientation:portrait){.ual-host .ual-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ual-host .ual-card{max-height:70vh}}"
       ].join('')).appendTo('head');
     }
   }
-  function episodeGrid(title, items, selected, play, back, filters, movie, season, poster, cache, isSeries, open){
-    var box=$('<div class="ual-episodes"></div>');
-    var meta=$('<div class="ual-meta"></div>').appendTo(box);
-    var preferred=filters(meta);
-    var grid=$('<div class="ual-grid"></div>').appendTo(box);
-    var resume=-1;
-    var fallback=artwork(movie.backdrop_path,'w780')||artwork(movie.poster_path,'w500')||artwork(poster,'w500');
-    var painters=[];
-    items.forEach(function(it,i){
-      var num=it.episode!=null?it.episode:i+1;
-      var caption=String(it.title||'').trim();
-      if(!caption || /^(?:(?:серія|епізод|episode)\s*\d+|\d+\s*(?:серія|епізод|episode)?)$/i.test(caption))caption=title;
-      var tile=$('<div class="ual-tile selector" role="button"><div class="ual-row"><img alt="" loading="lazy"><b></b><i></i></div><span class="ual-caption"></span></div>');
-      var photo=tile.find('img'),label=isSeries?'Серія '+num:'Дивитися';
-      tile.find('b').text(label);
-      function paint(ep){
-        var name=ep && ep.name || caption;
-        var src=artwork(ep && ep.still_path,'w300')||fallback;
-        tile.find('span').text(name);
-        tile.attr('title',name).attr('aria-label',label+' '+name);
-        if(src && src!==photo.attr('src')){
-          photo.off('error').on('error',function(){
-            if(fallback && photo.attr('src')!==fallback)photo.attr('src',fallback);
-            else photo.hide();
-          }).show().attr('src',src);
-        }else if(!src)photo.hide();
-      }
-      paint(null);
-      painters.push(function(map){paint(map[it.episode!=null?it.episode:num]);});
-      var t=timeline(movie,season,it,i,isSeries);
-      meter(tile.find('.ual-row'),t);
-      if(resume<0 && progress(t)>0 && progress(t)<90)resume=i;
-      enter(tile,function(){play(i);});
-      grid.append(tile);
-    });
+  function episodeGrid(box,group,play,movie,cache,changed){
+    var items=group.items,season=group.season,serial=group.page.series;
+    var fallback=artwork(movie.backdrop_path,'w780')||artwork(group.page.poster||movie.poster_path,'w500');
+    var list=box.find('.ual-grid').empty();
+    var threshold=Number(Lampa.Storage.get('sync_threshold',90))||90;
+    // Cap live image nodes on TV even for series with hundreds of episodes.
+    var tiles=[],visible=[],pageSize=40,ranges=box.find('.ual-pages').empty(),key=season||'1';
+    function two(n){return n<10?'0'+n:String(n);}
     function decorate(map){
-      cache[season]=map;
-      painters.forEach(function(draw){draw(map);});
+      if(!visible.length||!list[0].contains(visible[0].node[0]))return;
+      visible.forEach(function(row){
+        var ep=map[row.num]||{},tile=row.node;
+        var caption=ep.name||row.label;
+        var image=artwork(ep.still_path,'w300')||fallback;
+        var img=tile.find('img');
+        if(/^https:\/\/static\.tvmaze\.com\//.test(image))image=image.replace('/original_untouched/','/medium_landscape/');
+        if(image&&img.attr('src')!==image){
+          img.off('error').on('error',function(){
+            if(fallback&&img.attr('src')!==fallback)img.attr('src',fallback);else img.hide();
+          }).attr('src',image).show();
+        }else if(!image)img.hide();
+        tile.find('.ual-caption').text(caption);
+        var mins=+ep.runtime||Math.round(row.seconds/60)||+(movie.episode_run_time||[])[0]||+movie.runtime||0;
+        tile.find('time').text(mins?two(Math.floor(mins/60))+':'+two(mins%60):'');
+        var date=/^\d{4}-\d\d-\d\d/.test(ep.air_date||'')?ep.air_date.slice(5,10).split('-').reverse().join('.'):'';
+        var meta=[+ep.vote_average>0?'★ '+Number(ep.vote_average).toFixed(1):'',date,group.voice].filter(Boolean).join('   •   ');
+        tile.find('.ual-facts').text(meta);
+        tile.attr('title',caption+' · '+meta).attr('aria-label',(serial?'Серія '+row.num+' · ':'')+caption+' · '+meta);
+      });
     }
-    if(cache[season])decorate(cache[season]);
-    else if(isSeries)seasonDetails(movie,season,decorate);
-    var index=selected!=null?selected:Math.max(resume,0);
-    box.resumeTile=grid.children()[index]||grid.children()[0];
-    open(title,box,preferred||box.resumeTile,back);
+    items.forEach(function(it,i){
+      var n=it.episode!=null?it.episode:i+1;
+      var t=timeline(movie,season,it,i,serial),pct=progress(t);
+      var label=String(it.title||'').trim();
+      if(!serial)label=movie.title||label||group.voice;
+      else if(!label||/^(серія|епізод|episode)?\s*\d+$/i.test(label)||label===movie.name||label===movie.title)label='Серія '+n;
+      tiles.push({num:n,label:label,seconds:t.duration,pct:pct});
+    });
+    function showPage(page){
+      visible.forEach(function(row){row.node=null;});
+      visible=tiles.slice(page*pageSize,(page+1)*pageSize);
+      list.empty();
+      ranges.children().attr('aria-pressed','false').eq(page).attr('aria-pressed','true');
+      visible.forEach(function(row,offset){
+        var n=row.num,pct=row.pct,i=page*pageSize+offset;
+        var tile=$('<div class="ual-tile selector" role="button"><div class="ual-row"><img alt="" loading="lazy" decoding="async"><b></b></div><div class="ual-desc"><span class="ual-caption"></span><time></time></div><div class="ual-track"></div><div class="ual-facts"></div></div>');
+        tile.find('b').text((pct>=threshold?'✓ ':'')+(serial?two(+n):'▶'));
+        meter(tile.find('.ual-track'),{percent:pct});
+        tile.attr({'data-episode':n,'data-ual-index':i});
+        enter(tile,function(){play(i);});
+        list.append(tile);
+        row.node=tile;
+      });
+      list[0].resume=(tiles[index].node||visible[0].node)[0];
+      decorate(cache[key]||{});
+    }
+    if(tiles.length>pageSize){
+      for(var i=0;i<tiles.length;i+=pageSize){
+        (function(start){
+          var last=Math.min(start+pageSize,tiles.length)-1;
+          var range=$('<div class="selector ual-filter" role="button"></div>').text(tiles[start].num+'–'+tiles[last].num).appendTo(ranges);
+          enter(range,function(){showPage(start/pageSize);changed(list[0].resume);});
+        })(i);
+      }
+    }
+    var go=box.find('.ual-go').off('hover:enter click'),index=0;
+    function count(update){
+      var resume=-1,first=-1,seen=0;
+      tiles.forEach(function(row,i){
+        if(update){
+          var t=timeline(movie,season,items[i],i,serial);
+          row.pct=progress(t);
+          if(row.node)row.node.find('.ual-meter').attr('aria-valuenow',Math.round(row.pct)).children().css('width',row.pct+'%');
+          if(row.node)row.node.find('b').text((row.pct>=threshold?'✓ ':'')+(serial?two(+row.num):'▶'));
+        }
+        if(row.pct>=threshold)seen++;
+        else{if(first<0)first=i;if(row.pct>0&&resume<0)resume=i;}
+      });
+      index=resume>=0?resume:Math.max(0,first);
+      var next=tiles[index];
+      if(!next){go.hide();return;}
+      var prefix=resume>=0?'Продовжити':first<0?'Повторити':'Дивитися';
+      var code=serial?' · '+(season?'S'+two(+season):'')+'E'+two(+next.num):'';
+      go.show().text(prefix+code);
+      box.find('.ual-count').text(serial?'Переглянуто '+seen+' з '+tiles.length:group.voice);
+      if(next.node)list[0].resume=next.node[0];
+    }
+    count(false);
+    if(!tiles.length)return;
+    showPage(Math.floor(index/pageSize));
+    enter(go,function(){play(index);});
+    box[0].updateProgress=function(){count(true);};
+    box[0].repaintEpisodes=decorate;
+
+    if(!serial||cache[key])return;
+    cache[key]={};
+    seasonDetails(movie,season,function(data){
+      cache[key]=data;
+      if(box[0].activeSeason===key&&box[0].repaintEpisodes)box[0].repaintEpisodes(data);
+    });
   }
   try{settings();}catch(e){console.warn('UA Local settings',e);}
   var previousReset;
   function attachCard(e){
-    var movie=e.data.movie,activity=e.object.activity,root=activity.render();
+    var movie=window.SyncEpisodes&&window.SyncEpisodes.releaseCard?window.SyncEpisodes.releaseCard(e.data.movie):e.data.movie,activity=e.object.activity,root=activity.render();
     var actions=root.find('.full-start-new__buttons, .full-start__buttons').first();
     if(!actions.length||root.find('.ual-card').length)return;
     styles();
@@ -3502,10 +3632,27 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var btn=$('<div class="full-start__button selector view--ua-local"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 3v18l15-9z"/></svg><span>UA Local</span></div>');
     var anchor=actions.find('.view--torrent').first();
     if(anchor.length)anchor.before(btn);else actions.append(btn);
-    var strip=$('<div class="ual-card"></div>').insertAfter(actions);
+    start.addClass('ual-host');
+    var strip=$('<div class="ual-card"></div>').appendTo(start);
+    var displayed=null,opening=false;
+    function inlineLoad(promise,next,back){
+      resumeCard();
+      var id=++run;opening=true;
+      strip.find('.ual-loading').text('Завантаження…');
+      function valid(){return id===run&&live()&&previousReset===cleanup;}
+      promise.then(function(data){
+        if(!valid())return;
+        opening=false;strip.find('.ual-loading').empty();next(data);
+      }).catch(function(err){
+        if(!valid())return;
+        opening=false;strip.find('.ual-loading').empty();
+        Lampa.Noty.show(clean(err.message)||'Джерело недоступне');
+        if(back)back();
+      });
+    }
     var query={title:movie.title||movie.name,original:movie.original_title||movie.original_name||'',
       year:String(movie.release_date||movie.first_air_date||'').slice(0,4),
-      yearEnd:String(movie.last_air_date||'').slice(0,4),serial:!!(movie.name||movie.first_air_date),titles:[]};
+      yearEnd:String(movie.last_air_date||'').slice(0,4),serial:movie.method!=='movie'&&movie.media_type!=='movie'&&!!(movie.name||movie.original_name||movie.first_air_date||movie.method==='tv'||movie.media_type==='tv'),titles:[]};
     var activeSources=UAKinoLib.SOURCES.filter(function(s){return enabled('ual_src_'+s.id);});
     var searchQuery=query;
     query.mapping=animeMap(movie,query.serial);
@@ -3516,11 +3663,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if(previousReset)previousReset();
     function cleanup(){
       clearTimeout(autoTimer);
+      run++;opening=false;
+      strip.find('.ual-loading').empty();
       fullQueued=false;
       resetCard();
       if(previousReset===cleanup)previousReset=null;
     }
-    previousReset=cleanup;
+    cleanup.owner=activity;previousReset=cleanup;
+    function resumeCard(){
+      if(previousReset!==cleanup&&onCard()){
+        if(previousReset)previousReset();
+        previousReset=cleanup;
+      }
+    }
     var fullButton=btn.clone().removeClass('view--ua-local').addClass('ual-full-search');
     fullButton.find('span').text('Усі джерела');
     actions.prepend(fullButton);
@@ -3534,7 +3689,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(control.collectionSet)control.collectionSet(start);
       if(target&&control.collectionFocus)control.collectionFocus(target,start);
     }
-    function buttonRows(box,selector,linearSingle){
+    function buttonRows(box,selector){
       // Read actual flex rows on each press: late results and TV scaling can reflow them.
       var column=null,verticalTarget=null;
       function adjacent(el,dir){
@@ -3555,10 +3710,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if(distance<row.distance){row.distance=distance;row.best=this;}
         });
         var step=dir==='up'?-1:1;
-        if(linearSingle&&rows.length===1&&index>=0){
-          verticalTarget=null;
-          return buttons[buttons.index(el)+step];
-        }
         var next=index<0?null:rows[index+step];
         verticalTarget=next&&next.best;
         return verticalTarget;
@@ -3567,32 +3718,33 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return adjacent;
     }
     // The TV detail page may be a translated, clipped layer, not a scrolling document.
-    // Scroll only the voice list. Raise it if even the first row is below the viewport.
+    // Pan the existing card and scroll its inline grid while the remote is inside it.
     var cardTarget=null,cardController=null,releaseCard=null,frame=0,settle=0;
-    var cardRows=buttonRows(strip,'.ual-voices .ual-voice');
+    var cardRows=buttonRows(strip,'.selector');
     function revealCard(){
       if(!cardTarget||during||!onCard()||!strip[0].contains(cardTarget))return;
-      var list=strip.find('.ual-card-voices')[0];
-      if(!list)return;
-      var height=window.innerHeight,width=window.innerWidth;
-      var gap=Math.max(12,Math.round(height*.045));
-      var box=strip[0],bounds=box.getBoundingClientRect();
-      var left=bounds.left,available=Math.max(1,width-left-gap);
-      box.style.maxWidth=Math.floor(available)+'px';
-      var rect=list.getBoundingClientRect(),target=cardTarget.getBoundingClientRect();
-      var base=rect.top-(box._ualOffset||0);
-      var max=Math.max(Math.min(height*.34,height-gap-base),Math.min(height*.34,Math.max(90,target.height+18)));
-      list.style.maxHeight=Math.floor(max)+'px';
-      var shift=Math.min(0,Math.floor(height-gap-base-list.offsetHeight));
-      box._ualOffset=shift;
-      box.style.transform=shift?'translateY('+shift+'px)':'';
-      strip.toggleClass('ual-raised',shift<0);
-      if(!list.contains(cardTarget))return;
-      rect=list.getBoundingClientRect();
-      target=cardTarget.getBoundingClientRect();
-      if(target.top<rect.top+6||target.bottom>rect.bottom-6){
-        list.scrollTop+=Math.round((target.top+target.bottom-rect.top-rect.bottom)/2);
+      var box=strip[0],height=window.innerHeight,gap=Math.max(14,height*.045);
+      var bounds=box.getBoundingClientRect(),t=cardTarget.getBoundingClientRect();
+      var tile=$(cardTarget).hasClass('ual-tile');
+      if(tile){
+        var heading=strip.find('.ual-sources').prev()[0];
+        var headTop=heading&&heading.getBoundingClientRect().top;
+        // Align the active source and its heading when both still fit above this row.
+        if(heading&&t.bottom-headTop+14<=bounds.height)box.scrollTop+=Math.floor(headTop-bounds.top-6);
+        t=cardTarget.getBoundingClientRect();
       }
+      if(t.top<bounds.top+5)box.scrollTop+=Math.floor(t.top-bounds.top-6);
+      else if(t.bottom>bounds.bottom-5)box.scrollTop+=Math.ceil(t.bottom-bounds.bottom+6);
+      t=cardTarget.getBoundingClientRect();
+      var prior=box._ualOffset||0;
+      var shift=Math.min(0,prior+Math.min(0,Math.floor(height-gap-t.bottom)));
+      if(t.top<gap*2)shift=Math.min(0,prior+Math.ceil(gap*2-t.top));
+      if(t.top-prior>gap*2&&t.bottom-prior<height-gap)shift=0;
+      if(tile&&bounds.height>height*.5){
+        shift=Math.min(0,Math.round(height*.12-(bounds.top-prior)));
+      }
+      box._ualOffset=shift;
+      start[0].style.setProperty('--ual-pan',shift+'px');
     }
     function followCard(){
       if(!cardTarget)return;
@@ -3608,19 +3760,20 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(frame)cancelAnimationFrame(frame);
       frame=0;
       strip[0]._ualOffset=0;
-      strip.removeClass('ual-raised').css({transform:'',maxWidth:''});
-      strip.find('.ual-card-voices').css('max-height','').scrollTop(0);
+      start[0].style.removeProperty('--ual-pan');
+      strip.scrollTop(0);
       window.removeEventListener('resize',followCard);
       if(releaseCard)releaseCard();
     }
     function cardFocus(el){
+      resumeCard();
       if(during||!onCard())return;
       cardTarget=el;
       revealCard();
       followCard();
       window.addEventListener('resize',followCard);
       var state=control.enabled(),pad=state.controller;
-      if(state.name!=='full_start'||!pad||pad===cardController||!control.collectionFocus)return;
+      if(!pad||pad===cardController||!control.collectionFocus)return;
       if(releaseCard)releaseCard();
       cardController=pad;
       var undo=[];
@@ -3644,18 +3797,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         wrap(dir,function(){
           var from=cardTarget;
           if(!from||during||!onCard()||!strip[0].contains(from))return false;
-          var dest,season=strip.find('.ual-card-head [aria-pressed=true]')[0];
-          if(from===season||dir==='left'||dir==='right')cardRows.reset();
-          if($(from).is('[data-season]')){
-            if(dir==='down')dest=strip.find('.ual-voice[aria-pressed=true]')[0];
-            else if(dir==='up')dest=btn[0];
-            else dest=dir==='left'?from.previousElementSibling:from.nextElementSibling;
-          }else if(dir==='up'||dir==='down'){
+          var dest;
+          if(dir==='up'||dir==='down'){
             dest=cardRows(from,dir);
-            if(!dest&&dir==='up')dest=season||btn[0];
+            if(!dest&&dir==='up')dest=btn[0];
             if(!dest){resetCard();return false;}
           }else{
-            dest=dir==='left'?from.previousElementSibling:from.nextElementSibling;
+            cardRows.reset();
+            var cells=strip.find('.selector').filter(function(){return this.getClientRects().length;});
+            dest=cells[cells.index(from)+(dir==='left'?-1:1)];
           }
           if(dest===btn[0])resetCard();
           if(dest)control.collectionFocus(dest,start);
@@ -3663,66 +3813,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         });
       });
     }
-    actions.find('.selector').on('hover:focus.ual focus.ual',function(){if(cardTarget)resetCard();});
-    // Lampa normally chooses the closest element geometrically. Only override
-    // movement inside our own modal and restore its handlers before closing.
-    function bindGrid(box,preferred){
-      var state=control.enabled(),controller=state.controller;
-      if(state.name!=='modal'||!controller||!control.collectionFocus)return;
-      var lastTile=box.resumeTile,active=preferred;
-      var undo=[];
-      box.on('hover:focus.ual','.selector',function(){
-        active=this;
-        if($(this).hasClass('ual-tile'))lastTile=this;
+    actions.find('.selector').on('hover:focus.ual focus.ual',function(){resumeCard();if(cardTarget)resetCard();});
+    if(Lampa.Player&&Lampa.Player.listener&&!window.__ualInlineRefresh){
+      window.__ualInlineRefresh=true;
+      var updateTimer;
+      if(Lampa.Timeline&&Lampa.Timeline.listener)Lampa.Timeline.listener.follow('update',function(){
+        if(!previousReset||playing)return;
+        var owner=previousReset;
+        clearTimeout(updateTimer);
+        updateTimer=setTimeout(function(){if(owner===previousReset&&owner.update)owner.update();},180);
       });
-      var adjacentVoice=buttonRows(box,'.ual-voices .ual-voice');
-      var adjacentSource=buttonRows(box,'.ual-sources .ual-source',true);
-      function move(dir){
-        var el=box.find('.selector.focus')[0]||active;
-        if(!el||!box[0].contains(el))return false;
-        var node=$(el),tiles=box.find('.ual-tile'),target;
-        var season=box.find('.ual-seasons [aria-pressed=true]')[0]||box.find('[data-season]')[0];
-        var voice=box.find('.ual-voice[aria-pressed=true]')[0];
-        var source=box.find('.ual-source[aria-pressed=true]')[0],vertical=dir==='up'||dir==='down';
-        if(!vertical||!node.hasClass('ual-voice'))adjacentVoice.reset();
-        if(!vertical||!node.hasClass('ual-source'))adjacentSource.reset();
-        if(node.hasClass('ual-tile')){
-          if(!vertical)return false;
-          if(dir==='up'&&el.offsetTop===tiles[0].offsetTop){
-            lastTile=el;
-            target=source||voice;
-          }else return false;
-        }else if(vertical){
-          if(node.is('[data-season]'))target=dir==='down'?voice:null;
-          else if(node.hasClass('ual-voice'))target=adjacentVoice(el,dir)||(dir==='up'?season:source||lastTile);
-          else if(node.hasClass('ual-source'))target=adjacentSource(el,dir)||(dir==='up'?voice:lastTile);
-          else if(node.hasClass('ual-alt'))target=dir==='up'?source||voice:lastTile;
-          else return false;
-        }else{
-          // Traverse wrapped voice buttons as one ordered list.
-          var options=node.is('[data-season]')?box.find('[data-season]'):node.is('.ual-source,.ual-alt')?box.find('.ual-source,.ual-alt'):box.find('.ual-voice');
-          var i=options.index(el);
-          if(i<0)return false;
-          target=options[i+(dir==='left'?-1:1)];
-        }
-        if(target){
-          active=target;
-          control.collectionFocus(target,box);
-        }
-        return true;
-      }
-      ['up','down','left','right'].forEach(function(dir){
-        var original=controller[dir];
-        if(typeof original!=='function')return;
-        var wrapper=function(){
-          if(dialog===box&&control.enabled().controller===controller&&document.body.contains(box[0])&&move(dir))return;
-          return original.apply(this,arguments);
-        };
-        controller[dir]=wrapper;
-        undo.push(function(){if(controller[dir]===wrapper)controller[dir]=original;});
+      Lampa.Player.listener.follow('destroy',function(){
+        if(previousReset&&previousReset.update)previousReset.update();
       });
-      box.releaseKeys=function(){undo.forEach(function(f){f();});box.off('.ual');};
     }
+    cleanup.update=function(){
+      if(!live()||!current)return;
+      if(strip[0].updateProgress)strip[0].updateProgress();
+    };
     function dismiss(){
       var old=dialog;
       dialog=null;
@@ -3751,7 +3859,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       during=true;
       Lampa.Modal.open({title:clean(title),html:html,size:'large',select:target,
         onBack:function(){if(dialog===html)back();}});
-      if(html.resumeTile)bindGrid(html,target);
+
     }
     function menu(title,labels,choose,back){
       var box=$('<div class="ual-menu"></div>');
@@ -3900,6 +4008,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var checks=Object.create(null),statusButton;
     function issue(err){
       if(err&&/лише трейлер/i.test(err.message))return 'Сайт повернув лише трейлер';
+      if(err&&err.noPlayer)return 'На сторінці не знайдено відео';
+      if(err&&/^(Інший сезон|Не збігається тип)/.test(err.message))return err.message;
       var code=Number(err&&err.status);
       if(code===403)return 'Доступ обмежено (403)';
       if(code===429)return 'Ліміт запитів (429)';
@@ -4053,6 +4163,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(!candidate.year&&data.year)candidate.year=data.year;
         if(!candidate.original&&data.original)candidate.original=data.original;
       }
+      // UAFlix sometimes wraps a verified film in one S01E01 entry per track.
+      if(!query.serial&&hit.src.id==='uaflix'&&data&&Array.isArray(data.items)&&
+          (candidate.type||titleType(candidate.url))==='film'&&identity(candidate)>0&&
+          data.items.every(function(i){return +i.episode===1&&(i.season==null||+i.season===1);})){
+        data=Object.assign({},data,{items:data.items.map(function(i){
+          return Object.assign({},i,{season:null,episode:null});
+        })});
+      }
       var rank=identity(candidate,data);
       if(rank<0)throw Error('Не збігається тип, рік або ідентифікатор');
       if(!manual&&!rank){
@@ -4069,16 +4187,50 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(!data||!data.items||!data.items.length)throw Error('Відео недоступне');
       var p=hit.pages[j],series=query.serial||data.items.some(function(it){return it.episode!=null;});
       var groups=[],seasons=[];
+      var part=movie.source==='hikka_ua'&&series&&!(+movie.number_of_seasons>1);
+      var rel=releaseNumber(movie);
+      var multi=data.items.some(function(i){return +i.season>1;});
+      var split=soloSeries(movie);
+      // Some pages use 1–25, others have an independent 1–13 release, even
+      // within the same source. Infer numbering separately for each track.
+      var spans=Object.create(null);
+      function pageSeason(it){
+        var season='';
+        [it.season,data.season,p.season].some(function(value){
+          var match=String(value==null?'':value).trim().match(/^(?:(?:сезон|season|s)\s*)?(\d+)$/i);
+          if(!match)return false;
+          season=String(Number(match[1]));
+          return true;
+        });
+        return season;
+      }
+      if(split)data.items.forEach(function(it){
+        var s=pageSeason(it),key=s+'|'+(it.group||''),n=+it.episode;
+        if(it.malEpisode||n<1||n>25||!Number.isInteger(n))return;
+        var span=spans[key]||(spans[key]={min:n,max:n});
+        span.min=Math.min(n,span.min);span.max=Math.max(n,span.max);
+      });
       data.items.forEach(function(it){
         var season='';
         if(series){
-          [it.season,data.season,p.season].some(function(value){
-            var match=String(value==null?'':value).trim().match(/^(?:(?:сезон|season|s)\s*)?(\d+)$/i);
-            if(!match)return false;
-            season=String(Number(match[1]));
-            return true;
-          });
-          if(!season&&movie.number_of_seasons===1)season='1';
+          season=pageSeason(it);
+          if(split&&season!=='0'&&+season<=2){
+            var span=spans[season+'|'+(it.group||'')];
+            if((+it.mal===58567||+it.mal===52299)&&+it.malEpisode>0){
+              season=+it.mal===58567?'2':'1';
+              it=Object.assign({},it,{episode:+it.malEpisode});
+            }else if(span&&span.max>13&&(season!=='2'||span.min>=13)){
+              season=+it.episode>12?'2':'1';
+              if(season==='2')it=Object.assign({},it,{episode:+it.episode-12});
+            }else if(!multi&&(+p.season===2||+data.season===2||+p.mal===58567||+it.mal===58567)){
+              season='2';
+            }else if(!part&&!season&&+it.episode<=12)season='1';
+          }
+          if(part){
+            if(+it.mal&&+movie.mal_id&&+movie.mal_id!==+it.mal)return;
+            if(season==='0'||season&&+season!==rel&&!(season==='1'&&!multi&&(+it.mal===+movie.mal_id||+p.season===rel)))return;
+            season=String(rel);
+          }else if(!season&&movie.number_of_seasons===1)season='1';
         }
         var voice=String(it.group||'').trim()||hit.src.name;
         if(season!==''&&seasons.indexOf(season)<0)seasons.push(season);
@@ -4096,6 +4248,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         bucket.items.push(it);
         bucket.height=Math.max(bucket.height,resolution(it.quality),streamHeight(it.stream));
       });
+      if(!groups.length)throw Error('Інший сезон Hikka');
       seasons.sort(function(a,b){return (a==='0'?Infinity:Number(a))-(b==='0'?Infinity:Number(b));});
       if(groups.length===1&&!groups[0].height)groups[0].height=resolution(data.quality)||resolution(p.quality);
       return {hit:hit,j:j,p:p,series:series,groups:groups,seasons:seasons,poster:data.poster||p.poster};
@@ -4166,30 +4319,30 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       // Prefer a numbered season without moving the cursor during an active selection.
       if(!current||(!current.season&&page.seasons.length&&!dialog&&!cardTarget))current=firstGroup(page);
     }
-    function chooseSeason(s,fromCard){
+    function chooseSeason(s){
       var list=variants(s);
       var same=list.filter(function(g){return g.voice===current.voice;});
       var provider=same.filter(function(g){return g.page.hit===current.page.hit;});
       current=provider.filter(function(g){return g.slot===current.slot;})[0]||provider[0]||same[0]||list[0];
       paintCard();
-      if(fromCard)focusCard(strip.find('.ual-voice[aria-pressed=true]')[0]);else grid('voice');
+      focusCard(strip.find('.ual-voice[aria-pressed=true]')[0]);
     }
     function siblings(g){
       return variants(g.season).filter(function(v){return v.label===g.label;});
     }
-    function voiceButton(g,fromCard){
+    function voiceButton(g){
       var button=$('<div class="ual-filter ual-voice selector" role="button"><span></span><em></em></div>');
       button.attr('data-ual-voice',g.key).find('span').text(g.voice);
       enter(button,function(el){
-        if(fromCard)returnTo=el;
+        returnTo=el;
         if(current.label!==g.label)current=g;
         paintCard();
         grid(siblings(current).length>1?'source':'episode');
       });
       return button;
     }
-    function redraw(container,fromCard){
-      var added=$(),list=variants(current.season),all=seasons(),choices=container.find('.ual-voices');
+    function redraw(container){
+      var list=variants(current.season),all=seasons(),choices=container.find('.ual-voices');
       var groups=Object.create(null),unique=[];
       list.forEach(function(g){
         if(!groups[g.label]){groups[g.label]=[];unique.push(g);}
@@ -4201,29 +4354,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       unique.forEach(function(g){
         var opt=choices.children('[data-ual-voice="'+g.key+'"]');
-        if(!opt.length){opt=voiceButton(g,fromCard).appendTo(choices);added=added.add(opt);}
+        if(!opt.length){opt=voiceButton(g).appendTo(choices);}
         var family=groups[g.label];
         opt.find('em').text(family.length>1?String(family.length):'').toggle(family.length>1);
         opt.attr('aria-pressed',String(current.label===g.label)).attr('title',family.map(function(x){return x.page.hit.src.name;}).join(', '));
         badge(opt,Math.max.apply(null,family.map(function(x){return x.height;})));
       });
       var seasonRow=container.find('.ual-seasons');
-      if(fromCard&&!seasonRow.length)seasonRow=$('<div class="ual-card-head ual-seasons"></div>').prependTo(container);
-      if(fromCard)seasonRow.toggle(!!all.length);else seasonRow.parent().toggle(!!all.length);
+      seasonRow.toggle(!!all.length);
       all.forEach(function(s,i){
         var opt=seasonRow.children('[data-season="'+s+'"]');
         if(!opt.length){
-          opt=$('<div class="ual-filter selector" role="button"></div>').text((fromCard&&s!=='0'?'Сезон ':'')+seasonLabel(s)).attr('data-season',s);
+          opt=$('<div class="ual-filter selector" role="button"></div>').text((s!=='0'?'Сезон ':'')+seasonLabel(s)).attr('data-season',s);
           var before=seasonRow.children().eq(i);
           if(before.length)opt.insertBefore(before);else opt.appendTo(seasonRow);
-          enter(opt,function(el){if(fromCard)returnTo=el;chooseSeason(s,fromCard);});
-          added=added.add(opt);
+          enter(opt,function(el){returnTo=el;chooseSeason(s);});
         }
         opt.attr('aria-pressed',String(s===current.season));
       });
-      if(fromCard)container.find('.ual-pending').text(loading?(light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
-      else{
+      container.find('.ual-pending').text(loading?(light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
+      {
         var sources=container.find('.ual-sources'),counts=Object.create(null);
+        sources.children('[data-source]').each(function(){
+          var k=this.getAttribute('data-source');
+          if(!groups[current.label].some(function(g){return String(g.key)===k;}))$(this).remove();
+        });
         groups[current.label].forEach(function(g){
           var name=g.page.hit.src.name;
           counts[name]=(counts[name]||0)+1;
@@ -4232,48 +4387,42 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             opt=$('<div class="ual-filter ual-source selector" role="button"></div>').attr('data-source',g.key)
               .text(name+(counts[name]>1?' · '+counts[name]:'')).appendTo(sources);
             enter(opt,function(){current=g;paintCard();grid('episode');});
-            added=added.add(opt);
           }
           badge(opt,g.height);
           opt.attr('aria-pressed',String(g===current));
         });
         if(!alternates.length)container.find('.ual-alt').remove();
         if(alternates.length&&!container.find('.ual-alt').length){
-          added=added.add(enter($('<div class="ual-filter ual-alt selector">Інші збіги</div>').appendTo(sources),results));
+          enter($('<div class="ual-filter ual-alt selector">Інші збіги</div>').appendTo(sources),results);
         }
-      }
-      if(!added.length||!document.body.contains(container[0]))return;
-      if(fromCard){
-        if(during||!onCard()||control.enabled().name!=='full_start')return;
-      }else{
-        if(control.enabled().name!=='modal')return;
-        added.on('hover:focus',function(){
-          var scroll=typeof Lampa.Modal.scroll==='function'&&Lampa.Modal.scroll();
-          if(scroll&&scroll.update)scroll.update($(this));
-        });
-      }
-      if(control.collectionAppend)control.collectionAppend(added);
-      else if(control.collectionSet){
-        var scope=fromCard?start:dialog,focused=scope.find('.selector.focus')[0];
-        control.collectionSet(scope);
-        if(focused&&control.collectionFocus)control.collectionFocus(focused,scope);
       }
     }
     function paintCard(){
       if(!live()||!current)return;
       if(!strip.find('.ual-voices').length){
-        strip.html('<div class="ual-heading">Озвучка<span class="ual-pending"></span></div><div class="ual-card-voices ual-voices"></div>');
+        strip.html('<div class="ual-card-head ual-seasons"></div><div class="ual-heading">Озвучка<span class="ual-pending"></span></div>'+
+          '<div class="ual-card-voices ual-voices"></div><div class="ual-heading">Джерело</div><div class="ual-sources"></div>'+
+          '<div class="ual-tools"><div class="ual-filter ual-go selector" role="button"></div><div class="ual-count"></div>'+
+          '<div class="ual-loading" role="status"></div></div><div class="ual-pages ual-choices"></div><div class="ual-grid"></div>');
       }
-      redraw(strip,true);
-      strip.find('.selector').not('.ual-tracked').addClass('ual-tracked').on('hover:focus.ual focus.ual',function(){cardFocus(this);});
+      redraw(strip);
+      if(displayed!==current){
+        if(opening&&displayed){run++;opening=false;strip.find('.ual-loading').empty();}
+        displayed=current;
+        strip[0].activeSeason=current.season||'1';
+        strip[0].repaintEpisodes=null;
+        renderGroup(current);
+      }
+      var fresh=strip.find('.selector').not('.ual-tracked').addClass('ual-tracked');
+      fresh.on('hover:focus.ual focus.ual',function(){cardFocus(this);});
+      if(fresh.length&&onCard()&&!during){
+        if(cardTarget&&strip[0].contains(cardTarget)&&control.collectionSet)focusCard(cardTarget);
+        else if(control.collectionAppend)control.collectionAppend(fresh);
+      }
       followCard();
-      if(returnTo!==btn[0]&&(!statusButton||returnTo!==statusButton[0])&&(!webButton||returnTo!==webButton[0])&&(!strip[0].contains(returnTo)||$(returnTo).hasClass('ual-voice')))returnTo=strip.find('.ual-voice[aria-pressed=true]')[0];
+      if(!returnTo||!start[0].contains(returnTo))returnTo=btn[0];
     }
-    function refresh(){
-      if(!live()||!current)return;
-      paintCard();
-      if(dialog&&dialog.hasClass('ual-episodes'))redraw(dialog.find('.ual-meta'),false);
-    }
+    function refresh(){if(live()&&current)paintCard();}
     function addAlternate(row,checkOnly){
       var p=row.hit.pages[row.j],rank=identity(p);
       if(rank<0||!p.title||!p.url)return;
@@ -4317,19 +4466,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       },back);
     }
     function grid(focus,selected){
-      var m=current,page=m.page,hit=page.hit;
-      function filters(meta){
-        meta.html('<div class="ual-options" style="display:none"><small>Сезон</small><div class="ual-choices ual-seasons"></div></div>'+
-          '<div class="ual-options"><small>Озвучка</small><div class="ual-choices ual-voices"></div></div>'+
-          '<div class="ual-options"><small>Джерело</small><div class="ual-choices ual-sources"></div></div>');
-        redraw(meta,false);
-        if(focus==='episode')return null;
-        if(focus==='source')return meta.find('.ual-source[aria-pressed=true]')[0];
-        return meta.find((focus==='season'?'.ual-seasons':'.ual-voices')+' [aria-pressed=true]')[0]||meta.find('[data-season]')[0];
-      }
-      episodeGrid(query.title||page.p.title,m.items,selected,play,close,filters,movie,
-        m.season,page.poster,stillCache,page.series,open);
+      if(!live()||!current)return;
+      if(dialog){dismiss();during=false;control.toggle('full_start');}
+      paintCard();
+      var target=focus==='episode'?strip.find('[data-ual-index="'+selected+'"]')[0]||strip.find('.ual-grid')[0].resume:
+        strip.find((focus==='source'?'.ual-source':'.ual-voice')+'[aria-pressed=true]')[0];
+      if(target){returnTo=target;focusCard(target);}
+    }
+    function renderGroup(m){
+      var page=m.page;
+      episodeGrid(strip,m,play,movie,stillCache,function(target){
+        paintCard();focusCard(target);
+      });
       function play(n){
+        if(opening||current!==m||!live())return;
+        returnTo=strip.find('[data-ual-index="'+n+'"]')[0]||strip.find('.ual-go')[0];
         var attemptId=run+1,session={},selected=m;
         function resolveEpisode(group,index,initial){
           var item=group.items[index],series=group.page.series;
@@ -4370,7 +4521,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           var h=streamHeight(s);
           if(h>result.choice.height){result.choice.height=h;if(live())paintCard();}
         }
-        load(resolveEpisode(selected,n,true),function(result){
+        inlineLoad(resolveEpisode(selected,n,true),function(result){
           var entries=selected.items,season=selected.season;
           var list=entries.map(function(item,index){
             var num=item.episode!=null?item.episode:index+1,ep=(stillCache[season]||{})[num];
@@ -4405,7 +4556,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             var s=entries[i].stream;
             if(s&&/^https?:\/\//i.test(s.url))return Object.assign({},v,{url:s.url,quality:s.quality,subtitles:s.subtitles});
           }).filter(Boolean);
-          close();
           session.external=first.playlist;session.list=list;
           playlistSession=session;
           observeSize=function(height){
@@ -4545,7 +4695,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(current)paintCard();
       else strip.text(full?'UA Local · Пошук у всіх джерелах…':'UA Local · Пошук озвучок…');
     }
-    // Expand a running quick scan once. Only explicit voice or UA Local actions open a menu.
+    // Expand a running quick scan once, without changing activities.
     enter(fullButton,function(){
       clearTimeout(autoTimer);
       if(loading){
@@ -4560,17 +4710,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       returnTo=el;
       if(current)return grid('voice');
       if(alternates.length&&!searching)return results();
-      load(begin(),function(group){
+      inlineLoad(begin(),function(group){
         if(group)grid('voice');
         else if(webPages.length)webMenu();
         else if(alternates.length)results();
         else close();
-      },close,'Пошук озвучок');
+      },close);
     });
     if(autoVoices)autoTimer=setTimeout(function(){if(live()&&start[0].getClientRects().length&&!current&&!alternates.length)begin(true);},1200);
   }
   Lampa.Listener.follow('activity',function(e){
-    if(e.type==='archive'&&previousReset)previousReset();
+    if((e.type==='archive'||e.type==='destroy')&&previousReset&&(!e.activity||previousReset.owner===e.activity))previousReset();
+    if(e.type==='archive'||e.type==='destroy')setTimeout(discardClosed,0);
   });
   Lampa.Listener.follow('full',function(e){
     if(e.type==='complite'&&e.data&&e.data.movie)attachCard(e);

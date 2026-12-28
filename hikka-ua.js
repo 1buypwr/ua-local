@@ -1,4 +1,4 @@
-// Hikka UA 1.0 · Lampa / Siaivo
+// Hikka UA 1.1 · Lampa / Siaivo
 (function(L){
   'use strict';
   if(!L||window.HikkaUA)return;
@@ -219,7 +219,9 @@
     state.order.filter(function(k){return state.shared.includes(k)&&!state.hidden.includes(k);}).forEach(function(k,i){
       L.ContentRows.add({name:'hikka_ua_'+k,title:'Hikka UA · '+lines[k],index:4+i*3,screen:['main'],
         call:function(p){
-          if(p.source===source||L.Account&&L.Account.Permit&&L.Account.Permit.child)return [];
+          var target=p&&p.source||(S.field&&S.field('source'));
+          if(target==='kbua_channels'&&/^(false|0)$/.test(String(S.get('kbua_channels_hikka',true))))return [];
+          if(target===source||L.Account&&L.Account.Permit&&L.Account.Permit.child)return [];
           return loader(k,null,true);
         }});
     });
@@ -521,6 +523,6 @@
     }
     return latest?{name:c.name,slug:a.slug,provider:'Hikka UA',last_episode_to_air:latest}:null;
   }
-  window.HikkaUA={version:'1.0',release:release,open:function(){open('ongoing');}};
+  window.HikkaUA={version:'1.1',release:release,manageChannels:manageChannels,open:function(){open('ongoing');}};
   if(window.appready)init();else L.Listener.follow('app',function(e){if(e.type==='ready')init();});
 })(window.Lampa);

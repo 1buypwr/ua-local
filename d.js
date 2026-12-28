@@ -1,4 +1,4 @@
-// Dorama UA 1.0.0 • Lampa / Siaivo
+// Dorama UA 1.1.0 • Lampa / Siaivo
 (function (w) {
     'use strict';
     if (w.__doramaUA) return;
@@ -215,10 +215,11 @@
         cards.forEach(function (c) {
             if (!c || !(+c.kinobaza_id > 0) || !/^[\w-]+$/.test(c.slug || '')) return;
             var key = 'kb_' + c.kinobaza_id, old = refs[key] || {};
-            var tm = +c.themoviedb_id || +old.tm || 0;
-            if (old.slug !== c.slug || old.tm !== tm) {
+            var type = c.method || (c.name ? 'tv' : 'movie');
+            var tm = +c.themoviedb_id || (old.type && old.type !== type ? 0 : +old.tm) || 0;
+            if (old.slug !== c.slug || old.tm !== tm || old.type !== type) {
                 delete refs[key];
-                refs[key] = {slug:c.slug, tm:tm};
+                refs[key] = {slug:c.slug, tm:tm, type:type};
                 changed = true;
             }
             if (tm) c.tmdb_id = c.themoviedb_id = tm;
@@ -362,7 +363,7 @@
         };
     }
     function category(p,ok,fail) {
-        var parts=layout('catalog').visible.map(function (key) { return loader(key,false); });
+        var parts=[loader('hot',false)];
         function next(ready,empty) { L.Api.partNext(parts,4,ready,empty || function () { ready([]); }); }
         next(ok,fail);
         return next;
@@ -383,7 +384,7 @@
             }};
     }
     function open() {
-        L.Activity.push({component:'category',source:ID,title:NAME,url:ID,page:1});
+        L.Activity.push({component:'category_full',source:ID,title:NAME,url:'hot',page:1});
     }
     function menu(body) {
         var root;
@@ -391,79 +392,6 @@
         if (!root || !root.find || child() || root.find('[data-action="'+ID+'"]').length) return;
         var button=L.Menu.addButton(icon,NAME,open);
         if (button && button.attr) button.attr('data-action',ID);
-    }
-    var installed=[];
-    function layout(area) {
-        var stored=S.get(ID+'_layout_'+area, {}) || {};
-        var all=Object.keys(groups), order=[];
-        var initial=area==='home' ? ['audio','hot','soon'] : all;
-        (Array.isArray(stored.order) ? stored.order : initial).concat(all).forEach(function (key) {
-            if (all.indexOf(key)>=0 && order.indexOf(key)<0) order.push(key);
-        });
-        var visible=Array.isArray(stored.visible) ? stored.visible : initial;
-        return {order:order,visible:order.filter(function (k) { return visible.indexOf(k)>=0; })};
-    }
-    function homeRows() {
-        var R=L.ContentRows;
-        if (!R || !R.add) return;
-        installed.forEach(function (r) { R.remove(r); });
-        installed=[];
-        layout('home').visible.forEach(function (key,i) {
-            var row={name:ID+'_'+key,title:NAME+' · '+groups[key],index:5+i*4,screen:['main'],
-                call:function () { return child() ? [] : loader(key,true); }};
-            installed.push(row);
-            R.add(row);
-        });
-    }
-    function manage(area,title) {
-        var pref=ID+'_layout_'+area;
-        L.SettingsApi.addParam({component:ID,param:{name:pref+'_edit',type:'button'},field:{name:title,
-            description:area==='home' ? 'Після змін перезапустіть Lampa. Штатний порядок каналів має пріоритет.' :
-                'Виберіть рядок, щоб змінити видимість або порядок.'},onChange:function () {
-            var prev=L.Controller.enabled().name, state=layout(area);
-            function back() { L.Controller.toggle(prev); }
-            function save(key) {
-                S.set(pref,state);
-                state=layout(area);
-                if (area==='home' && L.ContentRows && L.ContentRows.remove && !L.ContentRows.attach) homeRows();
-                show(key);
-            }
-            function show(selected) {
-                var items=state.order.map(function (key) {
-                    var n=state.visible.indexOf(key);
-                    return {key:key,title:groups[key],subtitle:n>=0 ? 'Увімкнено · '+(n+1) : 'Вимкнено',selected:key===selected};
-                });
-                items.push({title:'Відновити початковий порядок і видимість'});
-                L.Select.show({title:title,items:items,onBack:back,onSelect:function (item) {
-                    var key=item.key, n=state.visible.indexOf(key), actions=[];
-                    if (!key) {
-                        L.Select.show({title:'Відновити налаштування?',items:[{title:'Скасувати'},{title:'Відновити',reset:true}],
-                            onBack:function () { show(); },onSelect:function (x) {
-                                if (!x.reset) return show();
-                                state={}; save();
-                            }});
-                        return;
-                    }
-                    actions.push({title:n<0 ? 'Увімкнути' : 'Вимкнути'});
-                    if (n>0) actions.push({title:'↑ Вище',move:-1});
-                    if (n>=0 && n<state.visible.length-1) actions.push({title:'↓ Нижче',move:1});
-                    L.Select.show({title:groups[key],items:actions,onBack:function () { show(key); },onSelect:function (a) {
-                        if (a.move) {
-                            var other=state.visible[n+a.move], at=state.order.indexOf(other);
-                            state.order[state.order.indexOf(key)]=other;
-                            state.order[at]=key;
-                        } else if (n<0) {
-                            state.visible.push(key);
-                            if (area==='home') S.set('content_rows_'+ID+'_'+key,true);
-                        } else if (area==='catalog' && state.visible.length===1) {
-                            L.Noty.show('Залиште хоча б один рядок каталогу');
-                        } else state.visible.splice(n,1);
-                        save(key);
-                    }});
-                }});
-            }
-            show();
-        }});
     }
     function init(attempt) {
         L=w.Lampa;
@@ -476,14 +404,15 @@
         T=L.Api.sources.tmdb; S=L.Storage; F=L.Favorite;
         L.Api.sources[ID]={category:category,main:category,list:list,search:search,discovery:discovery,
             full:full,seasons:seasons,clear:clear,person:T.person};
-        homeRows();
+        L.Api.sources[ID].channels=groups;
+        L.Api.sources[ID].channel=loader;
+        var kb=L.Api.sources.kbua_channels;
+        if (kb && kb.connectDorama) kb.connectDorama(L.Api.sources[ID]);
         if (L.SettingsApi) {
             L.SettingsApi.addComponent({component:ID,name:NAME,icon:icon,before:'interface'});
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_catalog',type:'select',default:'auto',
-                values:{auto:'Автоматично',kb:'Кінобаза',tmdb:'TMDB'}},field:{name:'Джерело добірок за країнами',
-                description:'Автоматично слідує за Кінобазою UA або використовує TMDB. Озвучку перевіряє Кінобаза.'}});
-            manage('home','Канали на головній Lampa');
-            manage('catalog','Канали каталогу Dorama UA');
+                values:{auto:'Автоматично',kb:'КіноБаза',tmdb:'TMDB'}},field:{name:'Джерело добірок за країнами',
+                description:'Автоматично слідує за КіноБазою або використовує TMDB. Озвучку перевіряє Кінобаза.'}});
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_open',type:'button'},field:{name:'Відкрити каталог'},onChange:open});
         }
         L.Listener.follow('activity',function (e) {
@@ -491,7 +420,7 @@
         });
         L.Listener.follow('menu',function (e) { if (e.type==='start') menu(e.body); });
         if (w.appready) menu(); else L.Listener.follow('app',function (e) { if (e.type==='ready') menu(); });
-        w.__doramaUA='1.0.0';
+        w.__doramaUA='1.1.0';
     }
     init(0);
 })(window);

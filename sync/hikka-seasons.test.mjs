@@ -83,3 +83,44 @@ toggle(normal,'Сезон 2');assert.equal(env.status(normal),'viewed');
 toggle(normal,'Спецвипуски');toggle(normal,'✓ Спецвипуски');
 assert.equal(env.status(normal),'viewed');
 assert.equal(env.summary(normal).count,2);
+
+// A TMDB listing may number the 25 episodes continuously. KB also counts a recap.
+times.clear();
+storage.clear();
+const tmSolo={id:127532,source:'tmdb',name:'Solo Leveling',original_name:'Solo Leveling',
+  number_of_episodes:25,number_of_seasons:1,seasons:[{season_number:1,episode_count:25}],
+  last_episode_to_air:{season_number:1,episode_number:25}};
+const kbSolo={id:'kb_301053',kinobaza_id:301053,source:'kbua_channels',name:'Тільки я візьму новий рівень',number_of_seasons:2,number_of_episodes:26};
+assert.deepEqual(Array.from(env.summary(kbSolo).rows,r=>r.episodes.length),[12,13]);
+assert.deepEqual(Array.from(env.summary(tmSolo).rows,r=>r.episodes.length),[12,13]);
+assert.equal(tmSolo.number_of_seasons,1);
+assert.equal(env.summary({...tmSolo,id:52}).rows.length,1);
+assert.equal(env.releaseCard({...tmSolo,number_of_seasons:3}).number_of_seasons,3);
+assert.equal(env.playerTimeline(one,2,1).syncUnknown,true);
+assert.equal(env.playerTimeline(two,1,14).syncUnknown,true);
+assert.equal(env.playerTimeline(kbSolo,2,14).syncUnknown,true);
+assert.equal(env.playerTimeline(tmSolo,2,25).syncUnknown,true);
+assert.notEqual(env.playerTimeline(tmSolo,2,13).hash,env.playerTimeline(tmSolo,2,1).hash);
+for(const [n,release,s] of [[1,one,1],[12,one,1],[1,two,2],[13,two,2]]){
+  const a=env.playerTimeline(release,1,n);
+  assert.equal(a.hash,env.playerTimeline(kbSolo,s,n).hash);
+  assert.equal(a.hash,env.playerTimeline(tmSolo,1,n+(s===2?12:0)).hash);
+}
+const old=env.syncHash(JSON.stringify(['tv','mal:58567',1,3]));
+env.T.update({hash:old,time:515,duration:1200,percent:43});
+assert.equal(env.point(kbSolo,2,3).t.time,515);
+env.playerTimeline(tmSolo,1,15).handler(50,600,1200);
+assert.equal(env.playerTimeline(two,1,3).time,600);
+assert.equal(env.playerTimeline(one,1,3).time,0);
+assert.equal(env.playerTimeline(kbSolo,2,3).time,600);
+toggle(two,'Сезон 2');
+assert.equal(env.summary(kbSolo).count,13);
+toggle(kbSolo,'Сезон 1');
+assert.equal(env.summary(tmSolo).count,25);
+assert.equal(env.summary(one).count,12);
+assert.equal(env.status(kbSolo),'viewed');
+open(kbSolo);select('↩ Скасувати останню зміну');
+assert.equal(env.summary(tmSolo).count,13);
+assert.equal(env.summary(one).count,0);
+assert.equal(env.summary(two).count,13);
+console.log('OK flat TMDB, KB, MAL cross-catalog timeline, marks and undo');

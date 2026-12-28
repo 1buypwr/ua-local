@@ -43,7 +43,7 @@ function start(files){
     if(r.ok)return r.ok(data);
     r.responseText=JSON.stringify(data);r.status=200;r.onload();
   }
-  return {sources,rows,buttons,events,queue,details,reply,menu:()=>menu};
+  return {Lampa,sources,rows,buttons,events,queue,details,reply,menu:()=>menu};
 }
 const detail={id:301,slug:'example',type_tmdb:2,themoviedb_id:45,name_uk:'Приклад',number_of_episodes:9};
 for(const files of [['kb'],['d'],['d','kb']]){
@@ -117,3 +117,53 @@ for(const files of [['kb'],['d'],['d','kb']]){
   assert.equal(count,1);
 }
 console.log('OK · fallback metadata, IDs, request lifecycle, translation, channel order and routing');
+
+// Dorama provides the rows, KB owns their visibility, order and placement.
+for (const order of [['kb','d','hikka-ua'],['d','hikka-ua','kb'],['hikka-ua','kb','d']]){
+  storage.clear();
+  storage.set('dorama_ua_layout_home',{order:['KR','audio'],visible:['KR','audio']});
+  storage.set('hua_channels_v1',{shared:['ua']});
+  const env=start(order);
+  const rows=env.rows.filter(r=>r.name.startsWith('dorama_ua_'));
+  assert.deepEqual(rows.map(r=>r.name),['dorama_ua_KR','dorama_ua_audio']);
+  assert.equal(typeof rows[0].call({source:'kbua_channels'}),'function');
+  assert.equal(rows[0].call({source:'tmdb'}).length,0);
+  assert.equal(typeof env.buttons.dorama_ua_layout_home_edit,'function');
+  assert.ok(!env.buttons.dorama_ua_layout_catalog_edit);
+  env.buttons.dorama_ua_layout_home_edit();
+  env.menu().onSelect(env.menu().items[0]);
+  env.menu().onSelect(env.menu().items[0]);
+  assert.deepEqual(storage.get('dorama_ua_layout_home').visible,['audio']);
+  const share=env.rows.find(r=>r.name==='hikka_ua_ua');
+  assert.equal(typeof share.call({source:'kbua_channels'}),'function');
+  storage.set('kbua_channels_hikka',false);
+  assert.equal(share.call({source:'kbua_channels'}).length,0);
+  assert.equal(typeof share.call({source:'tmdb'}),'function');
+}
+assert.equal(start(['d']).rows.length,0);
+console.log('OK Dorama handoff, load orders, channel preferences and Hikka toggle');
+
+// Native Lampa uses source.toUpperCase() in headers and the card rating.
+{
+  const {Lampa,events,sources}=start(['kb']);
+  const obj={component:'main',title:'Головна - KBUA_CHANNELS',source:'kbua_channels'};
+  assert.equal(Lampa.Params.values.source[obj.source],'КіноБаза');
+  assert.equal(sources[obj.source].discovery().title,'КіноБаза');
+  let head;
+  Lampa.Head={title:s=>head=s};
+  for(const run of events.activity)run({type:'init',object:obj});
+  assert.equal(obj.title,'Головна - КіноБаза');
+  assert.equal(obj.source,'kbua_channels');
+  assert.equal(head,undefined);
+  obj.title='Фільми - KBUA_CHANNELS';
+  for(const run of events.activity)run({type:'start',object:obj});
+  assert.equal(head,'Фільми - КіноБаза');
+  const labels=['KBUA_CHANNELS','TMDB','IMDB'].map(textContent=>({textContent,style:{}}));
+  const root={querySelectorAll:sel=>sel==='.source--name'?labels:[]};
+  for(const run of events.full)run({type:'build',body:[root]});
+  assert.deepEqual(labels.map(el=>el.textContent),['КіноБаза','TMDB','IMDB']);
+  labels[0].textContent='KBUA_CHANNELS';
+  for(const run of events.full)run({type:'complite',object:{activity:{render:()=>[root]}}});
+  assert.equal(labels[0].textContent,'КіноБаза');
+}
+console.log('OK КіноБаза: source, search, navigation, rating and stable ID');

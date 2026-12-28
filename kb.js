@@ -1,9 +1,9 @@
-// Кінобаза • Канали 1.0.0 — Lampa 3.x / Siaivo
+// КіноБаза • Канали 1.1.0 — Lampa 3.x / Siaivo
 (function (w) {
     'use strict';
     if (w.__kbuaChannels) return;
     w.__kbuaChannels = 'starting';
-    var ID = 'kbua_channels', API = 'https://kinobazaua.com/api/v1/titles';
+    var ID = 'kbua_channels', NAME = 'КіноБаза', API = 'https://kinobazaua.com/api/v1/titles';
     var L, S, R, tmdb, registered = [], pending = {}, cache = {};
     var channels = [
         ['movies', 'Популярні фільми за тиждень', '31&type=1'],
@@ -14,7 +14,7 @@
         ['best_movies', 'Найкращі фільми', '20'],
         ['best_series', 'Найкращі серіали', '4']
     ].map(function (a, i) {
-        return {name: ID + '_' + a[0], label: a[1], title: 'Кінобаза · ' + a[1],
+        return {name: ID + '_' + a[0], label: a[1], title: NAME + ' · ' + a[1],
             query: a[2], index: 2 + i * 2};
     });
 
@@ -189,7 +189,7 @@
             });
             rememberCards(results);
             var pages = Math.ceil((+json.total || results.length) / (json.per_page || 30));
-            ok({title: query ? 'Кінобаза UA' : ch.title, url: query ? 'search' : ch.name, query: p.query, source: ID, results: results, page: page,
+            ok({title: query ? NAME : ch.title, url: query ? 'search' : ch.name, query: p.query, source: ID, results: results, page: page,
                 total_results: +json.total || results.length, total_pages: Math.max(page, pages), more: pages > page});
         }
         if (!query && ch.platform) return platform(ch, page, render);
@@ -208,10 +208,11 @@
         cards.forEach(function (c) {
             if (!c || !(+c.kinobaza_id > 0) || !/^[\w-]+$/.test(c.slug || '')) return;
             var key = 'kb_' + c.kinobaza_id, old = refs[key] || {};
-            var tm = +c.themoviedb_id || +old.tm || 0;
-            if (old.slug !== c.slug || old.tm !== tm) {
+            var type = c.method || (c.name ? 'tv' : 'movie');
+            var tm = +c.themoviedb_id || (old.type && old.type !== type ? 0 : +old.tm) || 0;
+            if (old.slug !== c.slug || old.tm !== tm || old.type !== type) {
                 delete refs[key];
-                refs[key] = {slug:c.slug, tm:tm};
+                refs[key] = {slug:c.slug, tm:tm, type:type};
                 changed = true;
             }
             if (tm) c.tmdb_id = c.themoviedb_id = tm;
@@ -412,7 +413,7 @@
         }, function () { done([]); });
     }
     function discovery() {
-        return {title:'Кінобаза UA', params:{save:true}, search:search, onCancel:function () {},
+        return {title:NAME, params:{save:true}, search:search, onCancel:function () {},
             onSelect:function (p, close) {
                 var c = p.element;
                 if (close) close();
@@ -420,7 +421,7 @@
             },
             onMore:function (p, close) {
                 if (close) close();
-                L.Activity.push({component:'category_full', source:ID, url:'search', title:'Кінобаза UA',
+                L.Activity.push({component:'category_full', source:ID, url:'search', title:NAME,
                     page:1, query:encodeURIComponent(decode(p.query || ''))});
             }};
     }
@@ -454,10 +455,89 @@
             R.add(row);
         });
     }
+    var installed=[], dorama, groups, pref='dorama_ua_layout_home';
+    function connectDorama(provider) {
+        if (!provider || dorama || !provider.channels || !provider.channel) return;
+        dorama=provider;
+        groups=dorama.channels;
+        homeRows();
+        if (L.SettingsApi && L.Select) manage('Канали Dorama UA');
+    }
+    function layout() {
+        var stored=S.get(pref, {}) || {};
+        var all=Object.keys(groups), order=[];
+        var initial=['audio','hot','soon'];
+        (Array.isArray(stored.order) ? stored.order : initial).concat(all).forEach(function (key) {
+            if (all.indexOf(key)>=0 && order.indexOf(key)<0) order.push(key);
+        });
+        var visible=Array.isArray(stored.visible) ? stored.visible : initial;
+        return {order:order,visible:order.filter(function (k) { return visible.indexOf(k)>=0; })};
+    }
+    function homeRows() {
+        var R=L.ContentRows;
+        if (!R || !R.add) return;
+        installed.forEach(function (r) { R.remove(r); });
+        installed=[];
+        layout().visible.forEach(function (key,i) {
+            var row={name:'dorama_ua_'+key,title:'Dorama UA · '+groups[key],index:5+i*4,screen:['main'],
+                call:function (params) {
+                    var target=params && params.source || (S.field && S.field('source'));
+                    return target!==ID || child() || !enabled(row) ? [] : dorama.channel(key,true);
+                }};
+            installed.push(row);
+            R.add(row);
+        });
+    }
+    function manage(title) {
+        L.SettingsApi.addParam({component:ID,param:{name:pref+'_edit',type:'button'},field:{name:title,
+            description:'Видимість і порядок на головній КіноБази. Після змін перезапустіть Lampa.'},onChange:function () {
+            var prev=L.Controller.enabled().name, state=layout();
+            function back() { L.Controller.toggle(prev); }
+            function save(key) {
+                S.set(pref,state);
+                state=layout();
+                if (L.ContentRows && L.ContentRows.remove && !L.ContentRows.attach) homeRows();
+                show(key);
+            }
+            function show(selected) {
+                var items=state.order.map(function (key) {
+                    var n=state.visible.indexOf(key);
+                    return {key:key,title:groups[key],subtitle:n>=0 ? 'Увімкнено · '+(n+1) : 'Вимкнено',selected:key===selected};
+                });
+                items.push({title:'Відновити початковий порядок і видимість'});
+                L.Select.show({title:title,items:items,onBack:back,onSelect:function (item) {
+                    var key=item.key, n=state.visible.indexOf(key), actions=[];
+                    if (!key) {
+                        L.Select.show({title:'Відновити налаштування?',items:[{title:'Скасувати'},{title:'Відновити',reset:true}],
+                            onBack:function () { show(); },onSelect:function (x) {
+                                if (!x.reset) return show();
+                                state={}; save();
+                            }});
+                        return;
+                    }
+                    actions.push({title:n<0 ? 'Увімкнути' : 'Вимкнути'});
+                    if (n>0) actions.push({title:'↑ Вище',move:-1});
+                    if (n>=0 && n<state.visible.length-1) actions.push({title:'↓ Нижче',move:1});
+                    L.Select.show({title:groups[key],items:actions,onBack:function () { show(key); },onSelect:function (a) {
+                        if (a.move) {
+                            var other=state.visible[n+a.move], at=state.order.indexOf(other);
+                            state.order[state.order.indexOf(key)]=other;
+                            state.order[at]=key;
+                        } else if (n<0) {
+                            state.visible.push(key);
+                            S.set('content_rows_dorama_ua_'+key,true);
+                        } else state.visible.splice(n,1);
+                        save(key);
+                    }});
+                }});
+            }
+            show();
+        }});
+    }
     function settings(nativeOrder) {
         var A = L.SettingsApi;
         if (!A || !L.Select) return;
-        A.addComponent({component:ID, name:'Кінобаза UA', before:'interface',
+        A.addComponent({component:ID, name:NAME, before:'interface',
             icon:'<svg viewBox="0 0 32 32"><path fill="currentColor" d="M2 3h28v26H2zM6 7v4h20V7zm0 7v4h20v-4zm0 7v4h20v-4z" fill-rule="evenodd"/></svg>'});
         function button(key, title, desc, open) {
             A.addParam({component:ID, param:{name:ID+'_'+key, type:'button'},
@@ -466,7 +546,7 @@
                     open(function () { L.Controller.toggle(prev); });
                 }});
         }
-        button('source','Основне джерело','Виберіть «Кінобаза UA» для головної, фільмів та серіалів.',function (back) {
+        button('source','Основне джерело','Виберіть «КіноБаза» для головної, фільмів та серіалів.',function (back) {
             var choices = L.Params.values.source;
             L.Select.show({title:'Основне джерело', items:Object.keys(choices).map(function (key) {
                 return {title:choices[key], key:key, selected:S.field('source') === key};
@@ -476,10 +556,16 @@
                 notify('Відкрийте головну заново · ' + item.title);
             }});
         });
+        A.addParam({component:ID,param:{name:ID+'_hikka',type:'trigger',default:true},
+            field:{name:'Інтеграція Hikka UA',description:'Показувати вибрані канали Hikka на головній КіноБази. Потрібен плагін Hikka UA.'}});
+        button('anime','Канали Hikka UA','Виберіть канали для спільної головної.',function (back) {
+            if (w.HikkaUA && w.HikkaUA.manageChannels) w.HikkaUA.manageChannels();
+            else {notify('Підключіть оновлену Hikka UA');back();}
+        });
         if (nativeOrder) return;
         button('edit','Канали на головній','Пересувайте або вимикайте рядки. Після змін відкрийте головну заново.',function (back) {
             function edit(selected) {
-                L.Select.show({title:'Кінобаза UA · Канали', items:channels.map(function (ch, i) {
+                L.Select.show({title:NAME + ' · Канали', items:channels.map(function (ch, i) {
                     return {title:ch.label, subtitle:enabled(ch) ? 'Увімкнено' : 'Вимкнено', index:i, selected:ch === selected};
                 }), onBack:back, onSelect:function (item) {
                     var i = item.index, ch = channels[i], actions = [{title:enabled(ch) ? 'Вимкнути' : 'Увімкнути'}];
@@ -502,6 +588,33 @@
             edit();
         });
     }
+    // Lampa builds navigation titles and the rating label directly from the
+    // source ID. Keep the ID stable for history, routing and saved channels.
+    function activityLabel(e) {
+        if (!e || !e.object) return;
+        if (e.type === 'destroy') return stopOpening(e.object);
+        if (!/^(init|create|start|archive)$/.test(e.type)) return;
+        var obj = e.object;
+        if (typeof obj.title !== 'string' || (obj.component || e.component) === 'full') return;
+        var title = obj.title.replace(/\bkbua_channels\b/gi, NAME);
+        if (title === obj.title) return;
+        obj.title = title;
+        if ((e.type === 'start' || e.type === 'archive') && L.Head && L.Head.title) L.Head.title(title);
+    }
+    function ratingLabel(e) {
+        if (!e || (e.type !== 'build' && e.type !== 'complite' && e.type !== 'complete')) return;
+        var root = e.body, activity = e.object && e.object.activity;
+        if (!root && activity && activity.render) root = activity.render();
+        if (root && root[0]) root = root[0];
+        if (!root || !root.querySelectorAll) return;
+        var labels = root.querySelectorAll('.source--name');
+        for (var i = 0; i < labels.length; i++) {
+            if (labels[i].textContent.trim().toLowerCase() === ID) {
+                labels[i].textContent = NAME;
+                labels[i].style.textTransform = 'none';
+            }
+        }
+    }
     function start(attempt) {
         L = w.Lampa;
         if (!L || !L.Api || !L.Api.sources || !L.Api.sources.tmdb || !L.ContentRows || !L.Params || !L.Storage) {
@@ -514,11 +627,12 @@
         R = L.ContentRows;
         tmdb = L.Api.sources.tmdb;
         L.Api.sources[ID] = source();
-        if (L.Listener) L.Listener.follow('activity', function (e) {
-            if (e.type === 'destroy' && e.object) stopOpening(e.object);
-        });
+        if (L.Listener && L.Listener.follow) {
+            L.Listener.follow('activity', activityLabel);
+            L.Listener.follow('full', ratingLabel);
+        }
         var choices = L.Params.values.source || {tmdb:'TMDB'};
-        choices[ID] = 'Кінобаза UA';
+        choices[ID] = NAME;
         L.Params.select('source', choices, (L.Params.defaults || {}).source || 'tmdb');
         var nativeOrder = typeof R.named === 'function' && typeof R.attach === 'function';
         var order = S.get(ID+'_order', []);
@@ -531,7 +645,9 @@
         }
         register();
         settings(nativeOrder);
-        w.__kbuaChannels = '1.0.0';
+        L.Api.sources[ID].connectDorama=connectDorama;
+        connectDorama(L.Api.sources.dorama_ua);
+        w.__kbuaChannels = '1.1.0';
     }
     start(0);
 })(window);

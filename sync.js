@@ -1,4 +1,4 @@
-// Sync 1.5.0 — Lampa / Siaivo
+// Sync 1.6.0 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -237,11 +237,28 @@
   var states={look:'Дивлюся',scheduled:'Заплановано',viewed:'Переглянуто',wath:'Відкладено',thrown:'Покинуто',continued:'Очікую продовження'};
   var panel,redrawTimer,playInfo,batchDevice,manualBatch=false;
   function threshold(){return Math.min(100,Math.max(1,Number(S.get('sync_threshold',90))||90));}
-  function series(c){return !!(c.original_name||c.name||c.method==='tv'||c.media_type==='tv'||c.number_of_seasons);}
+  function series(c){return c.method!=='movie'&&c.media_type!=='movie'&&!!(c.original_name||c.name||c.method==='tv'||c.media_type==='tv'||c.number_of_seasons);}
   function cardKey(c){return profile()+':show:'+(c.source||'tmdb')+':'+(series(c)?'tv':'movie')+':'+c.id;}
+  // Only use a confirmed Kinobaza → TMDB reference of the same media type.
+  function relatedCard(c){
+    var kb=+c.kinobaza_id||+String(c.id).replace(/^kb_/,'');
+    if(!kb||(!c.kinobaza_id&&!/^kb_/.test(c.id)))return;
+    var ref=(S.get('kbua_title_refs_v1',{})||{})['kb_'+kb],type=series(c)?'tv':'movie';
+    if(ref&&ref.type&&ref.type!==type)return;
+    var tm=+(c.tmdb_id||c.themoviedb_id||ref&&ref.tm);
+    if(!(tm>0)||ref&&ref.tm&&+ref.tm!==tm)return;
+    if(String(c.id)==='kb_'+kb)return Object.assign({},c,{id:tm,source:'tmdb',method:type});
+    if(+c.id===tm)return Object.assign({},c,{id:'kb_'+kb,source:'kbua_channels',method:type});
+  }
   function status(c){
-    var flags=F.check(c)||{};
-    return Object.keys(states).find(function(tag){return flags[tag];})||'';
+    function readTag(card){
+      var flags=F.check(card)||{};
+      return Object.keys(states).find(function(tag){return flags[tag];})||'';
+    }
+    var local=readTag(c),alias=relatedCard(c);
+    if(!alias)return local;
+    if(+alias.id>0)return readTag(alias)||local;
+    return local||readTag(alias);
   }
   function repaint(){
     if(!panel||manualBatch||redrawTimer)return;
@@ -250,6 +267,12 @@
   function change(c,tag){
     if(!c||!c.id||!F||!F.check||!F.remove)return;
     var flags=F.check(c)||{};
+    var alias=relatedCard(c);
+    if(alias&&+alias.id>0){c=alias;alias=relatedCard(c);flags=F.check(c)||{};}
+    if(alias){
+      var old=F.check(alias)||{};
+      Object.keys(states).forEach(function(t){if(old[t]&&(!tag||setting('exclusive')||tag===t||tag==='viewed'&&t==='look'))F.remove(t,alias);});
+    }
     S.set(cardKey(c)+'_cleared',!tag);
     Object.keys(states).forEach(function(other){
       var replace=!tag||setting('exclusive')||tag==='viewed'&&other==='look';
@@ -283,6 +306,7 @@
   }
   function displaySeason(c,s){
     if(+s!==1||!hikkaPart(c))return s;
+    if(+c.mal_id===58567)return 2;
     return seasonHint(c.original_name)||seasonHint(c.original_title)||seasonHint(c.name)||seasonHint(c.title)||
       seasonHint(c.slug||String(c.id).replace(/^hua_/,''))||s;
   }
@@ -308,6 +332,7 @@
     var mal=Number(c.mal_id||c.myanimelist_id);
     // A MAL release can be one cour of a larger series. No guessed offsets.
     if(hikkaPart(c)&&mal>0)return 'mal:'+mal;
+    if(solo(c))return 'tmdb:127532';
     if(hikkaPart(c)&&(partHint(c)||/^(ova|ona|special)$/i.test(c.format||c.media_type)))return 'hikka:'+c.id;
     if(tm>0)return 'tmdb:'+tm;
     if(/^\d+$/.test(imdb)&&+imdb)return 'imdb:'+Number(imdb);
@@ -353,7 +378,12 @@
   function coords(c,s,n){
     var r=ruleFor(c,s),id=showId(c),number=+n,season=+displaySeason(c,s);
     if(id.indexOf('mal:')===0&&hikkaPart(c)&&s===1)season=1;
-    if(r){
+    // Explicit user rules take precedence over the verified release table.
+    if(solo(c)&&s>0&&(!r||r.auto)){
+      id='tmdb:127532';
+      if(hikkaPart(c))season=+c.mal_id===58567?2:1;
+      else if(season===1&&number>12&&number<=25){season=2;number-=12;}
+    }else if(r){
       if(r.tmdb)id='tmdb:'+r.tmdb;
       season=r.to;number+=r.offset;
       for(var i=0;i<r.lengths.length&&number>r.lengths[i];i++){
@@ -364,6 +394,7 @@
   }
   function localEpisode(c,s,n){
     if(!Number.isInteger(n)||n<1)return null;
+    c=releaseCard(c);
     var rows=(c.seasons||[]).filter(function(r){return +r.season_number>0;}).slice()
       .sort(function(a,b){return a.season_number-b.season_number;});
     if(s==null||s===''||!isFinite(s)){
@@ -374,6 +405,10 @@
     }
     s=Number(s);
     if(!Number.isInteger(s)||s<0)return null;
+    // Only the provider has the full playlist needed to tell 13–25 from 1–13.
+    // Reject out-of-range entries instead of overwriting an unrelated timecode.
+    if(c.syncSplit&&s===2&&n>13&&!ruleFor(c,s))return null;
+    if(solo(c)&&hikkaPart(c)&&s>0&&n>(+c.mal_id===58567?13:12))return null;
     if(hikkaPart(c)&&s>1){
       if(s!==+displaySeason(c,1)&&(!ruleFor(c,1)||ruleFor(c,1).to!==s))return null;
       s=1;
@@ -405,14 +440,27 @@
   function point(c,s,n){
     var name=c.original_name||c.original_title||c.name||c.title||String(c.id);
     if(!n){
-      var film=L.Utils.hash(name),meta=T.link?T.link(c,s,n):null,road=rawView(film,meta);
+      var film=L.Utils.hash('ua:film:'+showId(c)),meta=T.link?T.link(c,null,null):null,road=rawView(film,meta);
+      // The card index can recover a legacy position without sharing a title-only hash.
+      if(!T.filename&&!road.updated&&!road.percent&&!road.time){
+        var prev=rawView(L.Utils.hash(name));
+        if(meta&&prev.card&&prev.card===meta.card)road=prev;
+      }
       return {s:s,n:n,hash:film,link:meta,t:road,done:+road.percent>=threshold()};
     }
     var pos=coords(c,s,n),hash=syncHash(JSON.stringify(['tv',pos.id,pos.s,pos.n]));
     var link=T.link?T.link(c,s,n):null;
     var t=rawView(hash);
     var mapping=ruleFor(c,s);
-    if(mapping&&mapping.auto&&hikkaPart(c)&&+c.mal_id){
+    if(solo(c)&&(!mapping||mapping.auto)&&pos.s>0&&pos.s<=2){
+      var previous=[['tv','mal:'+(pos.s===2?58567:52299),1,pos.n]];
+      if(pos.s===2)previous.push(['tv','tmdb:127532',1,pos.n+12]);
+      previous.forEach(function(parts){
+        var saved=rawView(syncHash(JSON.stringify(parts)));
+        if((+saved.updated||0)>(+t.updated||0)||(!t.updated&&!t.percent&&!t.time&&saved.percent))t=saved;
+      });
+    }
+    if(!solo(c)&&mapping&&mapping.auto&&hikkaPart(c)&&+c.mal_id){
       var prior=rawView(syncHash(JSON.stringify(['tv','mal:'+Number(c.mal_id),1,n])));
       if((prior.updated||0)>(t.updated||0))t=prior;
     }
@@ -433,9 +481,9 @@
     return {s:s,n:n,hash:hash,link:link,t:t,done:+t.percent>=threshold()};
   }
   function playerTimeline(c,s,n,it){
-    var local=localEpisode(c,s,+n);
+    var local=series(c)?localEpisode(c,s,+n):{s:0,n:0};
     if(!local)return {stop_recording:true,syncUnknown:true,percent:0,time:0,duration:0,handler:function(){}};
-    learnRelease(c,local.s,local.n,it);
+    if(local.n&&!solo(c))learnRelease(c,local.s,local.n,it);
     var p=point(c,local.s,local.n);
     var timeline=Object.assign({time:0,percent:0,duration:0},p.t,p.link||{},{hash:p.hash,season:local.s,episode:local.n});
     timeline.handler=function(percent,time,duration){
@@ -444,6 +492,7 @@
     return timeline;
   }
   function seasons(c,special){
+    c=releaseCard(c);
     var rows=Array.isArray(c.seasons)?c.seasons.slice():[];
     if(!rows.length&&+c.number_of_episodes>0&&(+c.number_of_seasons===1||!c.number_of_seasons&&c.last_episode_to_air&&+c.last_episode_to_air.season_number===1))
       rows=[{season_number:1,episode_count:c.number_of_episodes}];
@@ -462,7 +511,25 @@
       return {s:s,episodes:list.map(function(n){return point(c,s,n);})};
     });
   }
+  // Confirmed IDs only. The KB recap 7.5 is not a numbered episode.
+  function solo(c){
+    if(!c||c.method==='movie'||c.media_type==='movie'||!(c.name||c.original_name||c.method==='tv'||c.media_type==='tv'||c.number_of_seasons))return false;
+    if(c.source==='hikka_ua')return +c.mal_id===52299||+c.mal_id===58567;
+    var tm=+(c.tmdb_id||c.themoviedb_id||(/^(tmdb|cub|lnum|num)$/i.test(c.source||'tmdb')&&c.id));
+    return tm>0?tm===127532:+c.kinobaza_id===301053||c.id==='kb_301053'||/^((tt)?21209876)$/.test(c.imdb_id||'');
+  }
+  function releaseCard(c){
+    if(!solo(c)||c.source==='hikka_ua'||c.syncSplit)return c;
+    var rows=Array.isArray(c.seasons)?c.seasons:[],last=c.last_episode_to_air;
+    if(+c.number_of_seasons>2||rows.some(function(r){return +r.season_number>2;})||last&&+last.season_number>2||
+       rows.some(function(r){return +r.season_number===2&&+r.episode_count>13||+r.season_number===1&&+r.episode_count>25;}))return c;
+    return Object.assign({},c,{syncSplit:true,number_of_seasons:2,number_of_episodes:25,
+      seasons:rows.filter(function(r){return +r.season_number===0;}).concat([
+        {season_number:1,episode_count:12},{season_number:2,episode_count:13}]),
+      last_episode_to_air:{season_number:2,episode_number:13}});
+  }
   function summary(c){
+    c=releaseCard(c);
     var rows=seasons(c),all=[];
     rows.forEach(function(r){all=all.concat(r.episodes);});
     var count=all.filter(function(p){return p.done;}).length;
@@ -820,7 +887,7 @@
   async function kbRelease(c,id,future){
     async function get(path){
       const res=await fetch('https://kinobaza.com.ua/api/v1/titles'+path,{credentials:'omit',redirect:'error'});
-      if(!res.ok)throw Error('Кінобаза '+res.status);
+      if(!res.ok)throw Error('КіноБаза '+res.status);
       return res.json();
     }
     let row;
@@ -856,7 +923,7 @@
     const same=a&&b&&a.season_number===b.season_number&&a.episode_number===b.episode_number;
     const ep=same?Object.assign({},a,{name:b.name||a.name}):!b||a&&a.air_date>=b.air_date?a:b;
     return {name:kb&&kb.name||tm&&tm.name,slug:kb&&kb.slug,kinobaza_id:kb&&kb.kinobaza_id,
-      provider:same?'Кінобаза + TMDB':ep===a?'TMDB':'Кінобаза',last_episode_to_air:ep};
+      provider:same?'КіноБаза + TMDB':ep===a?'TMDB':'КіноБаза',last_episode_to_air:ep};
   }
   function tracked(){
     var unique={},out=[];
@@ -986,7 +1053,7 @@
     });
   }
   function allAvailable(c,info){
-    return !!info.all.length&&!info.next&&onlySeason(c,info.rows.find(function(r){return r.episodes.length;}));
+    return info.complete||!!info.all.length&&!info.next&&onlySeason(c,info.rows.find(function(r){return r.episodes.length;}));
   }
   function reconcileFinished(c,info){
     var current=status(c);
@@ -1261,6 +1328,8 @@
     return Object.values(groups).map(function(r){r.episodes.sort(function(a,b){return a.episode_number-b.episode_number;});return r;});
   }
   async function loadEpisodes(c,extra){
+    c=releaseCard(c);
+    if(c.syncSplit)return c;
     var api=L.Api||{},tm=api.sources&&api.sources.tmdb;
     var id=+(c.themoviedb_id||c.tmdb_id||((!c.source||/^(tmdb|cub|lnum|num)$/i.test(c.source))&&c.id));
     var count=+c.number_of_seasons||0;
@@ -1278,12 +1347,13 @@
         c=Object.assign({},c);
         ['number_of_seasons','number_of_episodes','last_episode_to_air','seasons'].forEach(function(k){if(info[k]!=null)c[k]=info[k];});
         count=+c.number_of_seasons||count;
-        if(summary(c).all.length)return c;
+        var complete=summary(c);
+        if(complete.all.length&&(!count||complete.rows.length>=count))return c;
       }
     }
     if(!count&&c.slug&&c.kinobaza_id){
       var detail=await requestEpisodes(function(done){
-        fetch('https://kinobaza.com.ua/api/v1/titles/'+encodeURIComponent(c.slug)).then(function(r){return r.json();}).then(done).catch(function(){done(null);});
+        fetch('https://kinobazaua.com/api/v1/titles/'+encodeURIComponent(c.slug)).then(function(r){return r.json();}).then(done).catch(function(){done(null);});
       });
       if(detail&&+detail.id===+c.kinobaza_id)count=+detail.number_of_seasons;
     }
@@ -1307,7 +1377,7 @@
       for(var i=0;i<ids.length;i+=2){
         var pair=await requestEpisodes(function(done){
           Promise.all(ids.slice(i,i+2).map(function(n){
-          return fetch('https://kinobaza.com.ua/api/v1/titles/'+encodeURIComponent(c.slug)+'/episodes?season='+n)
+          return fetch('https://kinobazaua.com/api/v1/titles/'+encodeURIComponent(c.slug)+'/episodes?season='+n)
             .then(function(res){return res.json();}).then(function(page){
               return {season_number:n,episodes:page.data.filter(function(ep){return +ep.season===n;})};
             });
@@ -1322,7 +1392,7 @@
   }
   function attach(e){
     if(!e||e.type!=='complite'||!e.data||!e.data.movie||!e.object||!e.object.activity)return;
-    var c=e.data.movie,root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
+    var c=releaseCard(e.data.movie),root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
     if(!bar.length||bar.find('.sync12-button').length||!c.id)return;
     var button=$('<div class="full-start__button selector sync12-button" role="button" aria-label="Sync · Статус перегляду"><svg viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="currentColor" d="M12 5a7 7 0 0 0 0 14Z"/></svg><span>Sync</span></div>');
     var play=bar.find('.button--play').first();
@@ -1345,6 +1415,7 @@
       var date=+S.get(key+'_date',0);
       if(series(c)){
         if(hikkaPart(c))parts.push('Сезон '+displaySeason(c,info.rows.length?info.rows[0].s:1));
+        else if(c.syncSplit)parts.push('2 сезони');
         var total=info.all.length||+c.number_of_episodes;
         if(info.all.length)parts.push(info.count+' з '+total+' серій');
         else if(total)parts.push('Серій: '+total);
@@ -1388,12 +1459,13 @@
         if(!audio)return cardMenu(ctx);
         audioMenu(c,function(){L.Controller.toggle(prev);if(L.Controller.collectionFocus)L.Controller.collectionFocus(bell[0],root);});
       }
-      if(!series(c)||summary(c).all.length)return show();
+      var info=series(c)&&summary(c);
+      if(!info||info.all.length&&(!+c.number_of_seasons||info.rows.length>=+c.number_of_seasons))return show();
       waiting=true;note('Завантажую серії…');load().then(show);
     }
     // Missing metadata is loaded only on explicit menu access.
   }
-  window.SyncEpisodes={version:'1.5.0',timeline:playerTimeline};
+  window.SyncEpisodes={version:'1.6.0',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
     if(playerProfile!==profile()||!playing||!dirty||playing.stop_recording||playing.waiting_for_user)return;
@@ -1489,11 +1561,11 @@
   param('undo','Скасувати останню зміну позначок Sync','button',undo);
   param('resume','Інтеграція з «Продовжити перегляд»','trigger');
   A.addParam({component:'sync_d1',param:{name:'sync_news_source',type:'select',default:'both',
-    values:{both:'Кінобаза + TMDB',kb:'Кінобаза',tmdb:'TMDB'}},
+    values:{both:'КіноБаза + TMDB',kb:'КіноБаза',tmdb:'TMDB'}},
     field:{name:'Джерело нових серій',description:'Для головної сторінки. У Telegram виберіть /source kb, /source tmdb або /source both.'}});
   param('news','Нові серії моїх серіалів','trigger');
   param('next','Пропускати переглянуті серії','trigger',null,'Увімкніть також автоматичний перехід у налаштуваннях плеєра Lampa.');
-  param('alerts','Сповіщення Telegram','button',function(){note('Команди бота · /alerts_on та /alerts_off');},'Worker із розкладом · Кінобаза та TMDB (із TMDB_TOKEN).');
+  param('alerts','Сповіщення Telegram','button',function(){note('Команди бота · /alerts_on та /alerts_off');},'Worker із розкладом · КіноБаза та TMDB (із TMDB_TOKEN).');
   param('auto','Автоматична зміна статусів','trigger');
   param('exclusive','Взаємовиключні статуси','trigger');
   param('series','Автостатус серіалів','trigger');

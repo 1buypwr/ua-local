@@ -558,7 +558,7 @@ function catalog(id){
  var model={type:id.charAt(0)==='n'||id==='87'?'tv':'movie',sort:'popularity.desc',year:'',genre:''},page=current(),prev=control();
  function show(){
   var actions=[{title:'Відкрити каталог',go:true}];
-  if(ukChannels[id]&&L.Api.sources.kbua_channels)actions.push({title:'Кінобаза · українська озвучка',kb:true});
+  if(ukChannels[id]&&L.Api.sources.kbua_channels)actions.push({title:'КіноБаза · українська озвучка',kb:true});
   if(id.charAt(0)!=='n')actions.push({title:'Тип',subtitle:model.type==='movie'?'Фільми':'Серіали',k:'type'});
   actions.push({title:'Сортування',subtitle:sorts[model.sort],k:'sort'},{title:'Жанр',subtitle:genres[model.genre]||'Усі',k:'genre'},{title:'Рік',subtitle:model.year||'Усі',k:'year'});
   menu(stations[id],actions,function(x){
