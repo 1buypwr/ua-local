@@ -1,0 +1,22 @@
+name: UA Local
+version: "2.3.0"
+slug: ua_local
+url: "https://github.com/1buypwr/ua-local/tree/main/ua_local"
+description: Плагін українських джерел для Lampa NextGen
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+ports:
+  8787/tcp: 8787
+ports_description:
+  8787/tcp: UA Local HTTP
+webui: "http://[HOST]:[PORT:8787]/"
+options:
+  auto_voices: true
+  lampa_origin: ""
+schema:
+  auto_voices: bool?
+  lampa_origin: str?

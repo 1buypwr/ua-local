@@ -1,0 +1,9 @@
+configuration:
+  auto_voices:
+    name: Автопошук озвучок
+    description: Дозволити автоматичний пошук, коли ви відкриваєте картку в Lampa. Якщо вимкнути, залишиться кнопка «Усі джерела».
+  lampa_origin:
+    name: Адреса Lampa
+    description: Якщо Lampa та UA Local мають однакове ім’я хоста, залиште поле порожнім. Інакше вкажіть адресу Lampa без шляху, наприклад http://lampa.local:8090.
+network:
+  8787/tcp: Локальний HTTP-порт UA Local для Lampa
