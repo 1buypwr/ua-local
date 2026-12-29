@@ -667,7 +667,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           // AnimeUA may also label a whole season as Movie in JSON-LD.
           if (/^https:\/\/animeua\.club\//i.test(url||'')) {
             var count=html.match(/<strong>\s*Кількість серій:\s*<\/strong>\s*<\/div>\s*<div[^>]*>\s*(\d+)/i);
-            if(count&&Number(count[1])>1)return {type:'serial',year:parseYear(html)};
+            if(count&&Number(count[1])>1){
+              // Search results sometimes display the IMDb vote count as the title.
+              var heading=html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+              var english=html.match(/<small\b[^>]*class=["']infocontent help["'][^>]*>([^<]+)<\/small>/i);
+              return {type:'serial',year:parseYear(html),title:heading&&stripTags(heading[1]).trim(),
+                original:english&&stripTags(english[1]).trim()};
+            }
           }
           var genre = stripTags((html.match(/(Жанр|Тип)\s*:?\s*(<[^>]*>\s*)*[^<]{0,40}/i) || [''])[0]);
           var title = stripTags((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '');
@@ -1354,6 +1360,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                               meta = _t9.pageMeta.call(_t9, _context5.v, p.url);
                               p.type = meta.type;
                               if (meta.year) p.year = meta.year;
+                              if (meta.title && /^Рейтинг IMDb/i.test(p.title)) {
+                                p.title = meta.title;
+                                if (meta.original) p.original = meta.original;
+                              }
                               _context5.n = 3;
                               break;
                             case 2:
@@ -2650,6 +2660,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var hint=names.match(/(?:^|\s)(?:season|сезон|s)\s*0*([1-9]\d?)\b/i)||names.match(/(?:^|\s)([1-9]\d?)(?:nd|rd|th|st)?\s+(?:season|сезон)/i);
     return hint?+hint[1]:1;
   }
+  // A standalone release can use S01 locally, even for the second Hikka season.
+  function hikkaRelease(c,p){
+    if(c.source!=='hikka_ua'||!p)return 0;
+    var slug=c.slug||(/^hua_/.test(c.id)?c.id.slice(4):''),mal=+(c.mal_id||c.myanimelist_id);
+    var bySlug=!!(p.hikkaSlug&&slug),byMal=+p.malId>0&&mal>0;
+    if(bySlug&&p.hikkaSlug!==slug||byMal&&+p.malId!==mal)return -1;
+    return bySlug||byMal?1:0;
+  }
   function soloSeries(c){
     if(c.method==='movie'||c.media_type==='movie')return false;
     if(c.source==='hikka_ua')return +c.mal_id===52299||+c.mal_id===58567;
@@ -2821,7 +2839,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(id==='mikai')return json(host+'/v1/anime/search?page=1&limit=24&sort=year&order=desc&name='+k).then(function(d){
         return (d.result||[]).filter(function(a){return a.id&&!a.isDisabled;}).map(function(a){
           var n=a.details.names;
-          return row(n.name,n.nameEnglish||n.nameNative,'https://mikai.me/anime/'+Number(a.id)+'-'+encodeURIComponent(a.slug||'anime'),a.year,a);
+          var p=row(n.name,n.nameEnglish||n.nameNative,'https://mikai.me/anime/'+Number(a.id)+'-'+encodeURIComponent(a.slug||'anime'),a.year,a);
+          var ids=a.externalLinks||{};
+          p.malId=ids.malId;p.hikkaSlug=ids.hikkaSlug;
+          return p;
         });
       });
       return htmlSearch(host,k);
@@ -2898,6 +2919,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(id==='mikai')return Promise.all([json(host+'/public/v1/anime/'+Number(d.id)+'/player'),
         serial&&mapping?mapping.layout(d):null]).then(function(pair){
         var v=pair[0],layout=pair[1];
+        var ids=((v.result||{}).anime||{}).ids||{};
         var items=[];
         ((v.result||{}).releases||[]).forEach(function(r){
           var voice=(r.teams||[]).map(function(t){return t.name;}).join(' + ')||src.name;
@@ -2909,11 +2931,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             var num=Number(ep.number),pos=layout?layout(num):{season:1,number:num};
             if(serial&&!(num>0))return;
             items.push({group:voice,episode:serial?pos.number:null,season:serial?pos.season:null,
-              referrer:url,syncVerified:!!d.uaPart,mal:Number((d.externalLinks||{}).malId),malEpisode:serial?num:null,
+              referrer:url,syncVerified:!!d.uaPart,mal:Number(ids.mal||(d.externalLinks||{}).malId),malEpisode:serial?num:null,
               title:serial?'Серія '+pos.number:d.details.names.name,url:link});
           });
         });
-        return {items:items,web:url};
+        return {items:items,web:url,malId:ids.mal,hikkaSlug:ids.hikka};
       }).catch(web);
       if(id==='petlura')return base.loadPage(url).catch(web);
       function tryPlayers(links){
@@ -2969,7 +2991,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   function catalogClient(src,fetchText,base){
     if(src.id==='moviestape')return moviesTape(src,fetchText);
-    var id=src.id,host=src.host,d=src.adapter,enc=encodeURIComponent;
+    var id=src.id,host=src.host,d=src.adapter,enc=encodeURIComponent,targetSeason;
     function json(url){return fetchText(url,{}).then(function(v){return typeof v==='string'?JSON.parse(v):v;});}
     function doc(html){
       var tpl=document.createElement('template');
@@ -3010,15 +3032,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function search(q){
       var key=enc(q);
       if(id==='animeon')return json(host+'/api/anime?search='+key).then(function(v){
-        return (v.results||[]).map(function(r){return page(r.titleUa,'/anime/'+r.id,r.titleEn||r.slug,r.year);});
+        return (v.results||[]).map(function(r){
+          var p=page(r.titleUa,'/anime/'+r.id,r.titleEn||r.slug,r.year);
+          if(r.type==='movie')p.type='film';
+          else if(r.type==='tv')p.type='serial';
+          p.hikkaSlug=r.hikkaSlug;p.malId=r.malId;return p;
+        });
       });
       if(id==='unimay')return json(host+'/v1/release/search?title='+key+'&page=0').then(function(v){
         return (v.content||[]).map(function(r){return page(r.names.ukr,'/v1/release?code='+enc(r.code),r.names.eng);});
       });
       if(id==='kinostrain')return json('https://api.kinostrain.com/api/search?q='+key+'&limit=10').then(function(v){
         return (v.data||[]).map(function(r){
-          var p=page(r.name,r.type==='movie'?'/movie-'+enc(r.slug):'/'+enc(r.slug)+'/season-'+(r.firstReadySeason&&r.firstReadySeason.number||1),r.originalName,r.yearStart);
-          p.type=r.type==='movie'?'film':'serial';p.imdb=r.imdbId;p.tmdb=r.tmdbId;if(p.type==='serial')p.season=r.firstReadySeason&&r.firstReadySeason.number||1;return p;
+          var film=r.type==='movie'||r.format==='film';
+          var n=targetSeason||r.firstReadySeason&&r.firstReadySeason.number||1;
+          var p=page(r.name,film?'/movie-'+enc(r.slug):'/'+enc(r.slug)+'/season-'+n,r.originalName,targetSeason?null:r.yearStart);
+          p.type=film?'film':'serial';p.imdb=r.imdbId;p.tmdb=r.tmdbId;
+          if(p.type==='serial')p.season=n;
+          return p;
         });
       });
       var opts={},url=host+'/';
@@ -3035,6 +3066,11 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     function findPages(query){
       var titles=[query.title,query.original].filter(Boolean);
+      // KinoStrain indexes the whole show by its original year and first season.
+      targetSeason=id==='kinostrain'&&query.hikkaSeason>1?query.hikkaSeason:null;
+      if(targetSeason)titles=titles.map(function(t){
+        return uaTerm(t.replace(/\s+season\s+\d+\s*:.+$/i,''));
+      });
       function ranked(rows){
         var seen={};
         return rows.filter(function(p){
@@ -3049,7 +3085,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               else if((' '+s+' ').indexOf(' '+key+' ')>=0)p.score=Math.max(p.score,75);
             });
           });
-          if(!p.score)return false;
+          if(!p.score||targetSeason&&p.score<100)return false;
           if(p.year&&query.year)p.score+=Math.abs(Number(p.year)-Number(query.year))<=1?8:-40;
           return true;
         }).sort(function(a,b){return b.score-a.score;});
@@ -3067,7 +3103,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function pack(items){
       return {items:items.filter(function(it){return it&&it.url;}).sort(function(a,b){return a.episode-b.episode;})};
     }
-    function nuxt(root,film){
+    function nuxt(root,film,meta){
       var tag=root.querySelector('#__NUXT_DATA__');
       if(!tag)return [];
       var nodes=JSON.parse(tag.textContent),items=[];
@@ -3075,11 +3111,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       nodes.forEach(function(s){
         if(!s||s.playerData==null)return;
         var data=ref(s.playerData)||{},season=ref(s.number)||1;
-        var eps=ref(s.episodes)||[];
-        if(!Array.isArray(eps)||!eps.length)eps=[null];
-        eps.forEach(function(idx,i){
-          var ep=ref(idx),n=ep?ref(ep.number)||i+1:1;
-          var players=ref(data[n])||data;
+        if(targetSeason&&+season!==targetSeason)return;
+        if(targetSeason&&s.releaseDate!=null)meta.year=String(ref(s.releaseDate)||'').slice(0,4);
+        var eps=ref(s.episodes);
+        // Older KinoStrain seasons can omit episodes and key playerData by episode.
+        var numbers=Array.isArray(eps)&&eps.length?eps.map(function(idx,i){
+          var ep=ref(idx);
+          return ep&&ref(ep.number)||i+1;
+        }):film?[]:Object.keys(data).filter(function(key){return /^[1-9]\d*$/.test(key);}).map(Number);
+        if(!numbers.length)numbers=[null];
+        numbers.forEach(function(n){
+          var players=ref(data[n||1])||data;
           Object.keys(players).forEach(function(key){
             var links=ref(players[key]);
             if(!Array.isArray(links))return;
@@ -3088,7 +3130,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               if(!rec||rec.link==null)return;
               var url=absolute(ref(rec.link));
               // KinoStrain stores movies in a synthetic season 1. Keep their Lampa type intact.
-              items.push(item(url,ref(rec.name)||key,film?null:ep?n:null,film?null:season,/\.(m3u8|mp4)(\?|$)/i.test(url)));
+              items.push(item(url,ref(rec.name)||key,film?null:n,film?null:season,/\.(m3u8|mp4)(\?|$)/i.test(url)));
             });
           });
         });
@@ -3120,7 +3162,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(['ufdub','cikava','doramy','kinostrain','bamboo'].indexOf(id)<0)return base.loadPage(url);
       return fetchText(url,{}).then(function(html){
         var root=doc(html),items=[];
-        if(id==='kinostrain')items=nuxt(root,/\/movie-/.test(url));
+        if(id==='kinostrain'){
+          var meta={};
+          items=nuxt(root,/\/movie-/.test(url),meta);
+          if(targetSeason){
+            if(!items.length)throw Error('Інший сезон KinoStrain');
+            return Object.assign(pack(items),meta);
+          }
+        }
         if(id==='ufdub'){
           var input=root.querySelector('iframe[src*="video.ufdub.com"],input[value*="video.ufdub.com"]');
           var player=input&&absolute(input.getAttribute('src')||input.getAttribute('value'));
@@ -3657,6 +3706,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       yearEnd:String(movie.last_air_date||'').slice(0,4),serial:movie.method!=='movie'&&movie.media_type!=='movie'&&!!(movie.name||movie.original_name||movie.first_air_date||movie.method==='tv'||movie.media_type==='tv'),titles:[]};
     var activeSources=UAKinoLib.SOURCES.filter(function(s){return enabled('ual_src_'+s.id);});
     var searchQuery=query;
+    if(movie.source==='hikka_ua'&&query.serial)query.hikkaSeason=releaseNumber(movie);
     query.mapping=animeMap(movie,query.serial);
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=fullButton[0],during=false;
     var control=Lampa.Controller;
@@ -3978,7 +4028,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(type)p.type=type;
       if(p.idConflict||(type&&type!==(query.serial?'serial':'film'))||(!query.serial&&episodes))return -1;
       var tmdb=movie.tmdb_id||movie.themoviedb_id||((!movie.source||/^(tmdb|cub)$/i.test(movie.source))&&movie.id);
-      var verified=false;
+      var release=hikkaRelease(movie,p),player=hikkaRelease(movie,data);
+      if(release<0||player<0)return -1;
+      var verified=release>0||player>0;
       function conflict(a,b){
         a=String(a||'').replace(/^tt/i,'');b=String(b||'').replace(/^tt/i,'');
         if(!/^\d+$/.test(a)||!/^\d+$/.test(b)||!Number(a)||!Number(b))return false;
@@ -3991,6 +4043,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(data&&query.serial&&data.items&&data.items.length&&Number(movie.number_of_episodes)>1&&
          !episodes&&!p.season&&!data.season&&!p.mal)return 0;
       if(verified||p.mal)return 3;
+      if(query.hikkaSeason>1&&+p.season>1&&+p.season!==query.hikkaSeason)return -1;
       var y=Number(p.year),start=Number(query.year),end=Number(query.yearEnd);
       var later=query.serial&&Number(p.season)>1;
       var sameYear=y&&start&&Math.abs(y-start)<=1;
@@ -4174,8 +4227,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(!candidate.year&&data.year)candidate.year=data.year;
         if(!candidate.original&&data.original)candidate.original=data.original;
       }
-      // UAFlix sometimes wraps a verified film in one S01E01 entry per track.
-      if(!query.serial&&hit.src.id==='uaflix'&&data&&Array.isArray(data.items)&&
+      // UAFlix and AnimeON can wrap a verified film in one S01E01 entry per track.
+      if(!query.serial&&/^(uaflix|animeon)$/.test(hit.src.id)&&data&&Array.isArray(data.items)&&
           (candidate.type||titleType(candidate.url))==='film'&&identity(candidate)>0&&
           data.items.every(function(i){return +i.episode===1&&(i.season==null||+i.season===1);})){
         data=Object.assign({},data,{items:data.items.map(function(i){
@@ -4200,6 +4253,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var groups=[],seasons=[];
       var part=movie.source==='hikka_ua'&&series&&!(+movie.number_of_seasons>1);
       var rel=releaseNumber(movie);
+      var localRelease=part&&(hikkaRelease(movie,p)>0||hikkaRelease(movie,data)>0);
       var multi=data.items.some(function(i){return +i.season>1;});
       var split=soloSeries(movie);
       // Some pages use 1–25, others have an independent 1–13 release, even
@@ -4239,7 +4293,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           }
           if(part){
             if(+it.mal&&+movie.mal_id&&+movie.mal_id!==+it.mal)return;
-            if(season==='0'||season&&+season!==rel&&!(season==='1'&&!multi&&(+it.mal===+movie.mal_id||+p.season===rel)))return;
+            var localFirst=season==='1'&&!multi&&(localRelease||(+it.mal>0&&+it.mal===+movie.mal_id)||+p.season===rel);
+            if(season==='0'||season&&+season!==rel&&!localFirst)return;
+            // Do not attach bonus entries to the completed Hikka season in Sync.
+            if(movie.status==='Ended'&&+movie.number_of_episodes>0&&+it.episode>+movie.number_of_episodes)return;
             season=String(rel);
           }else if(!season&&movie.number_of_seasons===1)season='1';
         }
