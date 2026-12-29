@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const storage=new Map();
-function start(files){
+function start(files,overrides={}){
   const settings=[], buttons={}, rows=[], events={}, queue=[], details=[];
   let menu;
   class Request {
@@ -34,7 +34,7 @@ function start(files){
       }
     }}
   };
-  const ctx={Lampa,appready:true,XMLHttpRequest:Request,setTimeout,clearTimeout,console};
+  const ctx={Lampa,appready:true,XMLHttpRequest:Request,setTimeout,clearTimeout,console,...overrides};
   ctx.window=ctx;
   vm.createContext(ctx);
   for(const name of files)vm.runInContext(readFileSync(new URL('../'+name+'.js',import.meta.url),'utf8'),ctx);
@@ -276,3 +276,149 @@ console.log('OK KB list, TMDB merge, image fallback and bounded retries');
   }
 }
 console.log('OK Hikka and KB art uses verified identities, rejects ambiguous matches and shares requests');
+
+// Each catalog must also be installable without the other.
+function sharedSource(name){
+  return readFileSync(new URL('../'+name+'.js',import.meta.url),'utf8')
+    .match(/function tmdbArt\(\)\{[\s\S]*?return L\.Api\.uaBackdropV1=.+?\n  \}/)[0];
+}
+assert.equal(sharedSource('kb'),sharedSource('hikka-ua'));
+const animeCard={source:'hikka_ua',id:'hua_test',slug:'test',method:'tv',mal_id:52211};
+const kbCard={id:'kb_319653',kinobaza_id:319653,method:'tv',tmdb_id:204832};
+const gallery=[
+  {file_path:'/poster.jpg',width:600,height:900},
+  {file_path:'/narrow.jpg',aspect_ratio:0.75},
+  {file_path:'/caption.jpg',iso_639_1:'en',width:1920,height:1080},
+  {file_path:'//invalid-host/x.jpg'},
+  {file_path:'/large.jpg',iso_639_1:null,width:1920,height:1080},
+  {file_path:'/large.jpg',width:1920,height:1080},
+  {file_path:'/small.jpg',width:780,height:439}
+];
+for(const files of [['kb','hikka-ua'],['hikka-ua','kb'],['kb'],['hikka-ua']]){
+  storage.clear();
+  const {sources}=start(files),pending=[],received=[];
+  sources.tmdb.get=(url,params,ok,fail)=>pending.push({url,params,ok,fail});
+  function lookup(file){
+    const kb=file==='kb';
+    sources[kb?'kbua_channels':'hikka_ua'].getBackdrop(kb?kbCard:animeCard,(path,more)=>{
+      received.push([path,...more]);more.length=0;
+    });
+  }
+  files.forEach(lookup);
+  assert.equal(pending.length,1);
+  const req=pending.shift();
+  assert.equal(req.url,'tv/204832');
+  assert.equal(req.params.filter.append_to_response,'images');
+  req.ok({id:204832,backdrop_path:'/poster.jpg',poster_path:'/poster.jpg',images:{backdrops:gallery}});
+  req.fail();
+  files.forEach(lookup);
+  assert.equal(pending.length,0);
+  assert.deepEqual(received,Array(files.length*2).fill(['/large.jpg','/small.jpg','/caption.jpg']));
+}
+console.log('OK both load orders, standalone providers, one TMDB request, gallery filtering and cache isolation');
+
+{
+  storage.clear();
+  const {sources,reply,queue}=start(['kb']),calls=[],seen=[];
+  const kb=sources.kbua_channels;
+  const run=c=>kb.getBackdrop(c,p=>seen.push(p));
+  sources.tmdb.get=(u,p,ok)=>calls.push({u,p,ok});
+  run(kbCard);
+  calls.shift().ok({id:204832});
+  const galleryReq=calls.shift();
+  assert.equal(galleryReq.u,'tv/204832/images');
+  galleryReq.ok({id:204832,backdrops:gallery});
+  run({...kbCard,method:'movie'});
+  const film=calls.shift();assert.equal(film.u,'movie/204832');
+  film.ok({id:204833,backdrop_path:'/unrelated.jpg'});
+  run({...kbCard,tmdb_id:0,slug:'known'});
+  reply({id:319653,type_tmdb:2,imdb_id:21209804});
+  const find=calls.shift();
+  assert.equal(find.u,'find/tt21209804');
+  assert.equal(find.p.filter.external_source,'imdb_id');
+  find.ok({movie_results:[{id:77,backdrop_path:'/wrong.jpg'}],tv_results:[{id:204832,backdrop_path:'/exact.jpg'}]});
+  run({id:'kb_15',slug:'other'});
+  kb.clear();assert.equal(queue[0].onload,null);
+  run({id:'kb_17',method:'tv'});
+  run({...kbCard,adult:true});
+  assert.deepEqual(seen,['/large.jpg','','/exact.jpg','','','']);
+  assert.equal(calls.length,0);
+}
+console.log('OK missing appended gallery, movie vs series, IMDb lookup, cancellation and adult guard');
+
+{
+  const {sources}=start(['hikka-ua']),hua=sources.hikka_ua,req=[],seen=[];
+  sources.tmdb.get=(url,params,ok)=>req.push({url,params,ok});
+  const card={...animeCard,hua_media:'tv',mal_id:999999,hua_native:'アニメ',original_title:'Test: Show',year:2025};
+  const row={id:237,original_language:'ja',genre_ids:[16],name:'Test – Show',first_air_date:'2025-04-15'};
+  hua.getBackdrop(card,p=>seen.push(p));
+  assert.equal(decodeURIComponent(req[0].params.query),'アニメ');
+  req.shift().ok({results:[]});
+  assert.equal(decodeURIComponent(req[0].params.query),'Test: Show');
+  req.shift().ok({results:[row]});
+  assert.equal(req[0].url,'tv/237');
+  req.shift().ok({id:237,images:{backdrops:gallery}});
+  for(const year of [2024,2025]){
+    const c=Object.freeze({...card,slug:'second'+year,hua_native:'',original_title:'Test Show 2nd Season'});
+    hua.getBackdrop(c,p=>seen.push(p));
+    assert.equal(decodeURIComponent(req[0].params.query),'Test Show');
+    req.shift().ok({results:[{...row,id:year,first_air_date:'2023-12-05',backdrop_path:'/parent.jpg'}]});
+    assert.equal(req[0].url,'tv/'+year);
+    req.shift().ok({id:year,backdrop_path:'/parent.jpg',seasons:[{season_number:2,air_date:year+'-01-04'}]});
+  }
+  assert.deepEqual(seen,['/large.jpg','','/parent.jpg']);
+}
+console.log('OK alternate anime titles, missing search art and season air year verification');
+
+{
+  let timeout;
+  const {sources}=start(['hikka-ua'],{setTimeout:cb=>{timeout=cb;},clearTimeout(){}});
+  const seen=[];
+  let reply;
+  sources.tmdb.get=(url,p,ok)=>{reply=ok;};
+  sources.hikka_ua.getBackdrop(animeCard,x=>seen.push(x));
+  timeout();
+  reply({id:204832,backdrop_path:'/late.jpg'});
+  assert.deepEqual(seen,['']);
+}
+console.log('OK timeout completes once and ignores late TMDB data');
+
+for(const file of ['kb','hikka-ua']){
+  const images=[],requests=[];
+  class Image {constructor(){images.push(this);this.naturalWidth=1280;this.naturalHeight=720;}}
+  const {events,sources,Lampa}=start([file],{Image,document:{body:{contains:i=>i.mounted}}});
+  Lampa.TMDB.image=s=>'https://cdn.test/'+s;
+  sources.tmdb.get=(path,p,ok)=>requests.push(ok);
+  const img={src:'https://cdn.test/poster.jpg',style:{},mounted:true,addEventListener(){}};
+  const root={0:{querySelector:()=>img},find:q=>q.startsWith('img.')?[img]:{first:()=>({length:0})}};
+  function mount(movie){
+    for(const listener of events.full)listener({type:'complite',object:{activity:{render:()=>root}},body:root,data:{movie}});
+  }
+  const card=file==='kb'?kbCard:animeCard;
+  mount(card);mount(card);
+  img.src='https://lampa.test/img/img_broken.svg';
+  requests.shift()({id:204832,backdrop_path:'/failed.jpg',images:{backdrops:gallery}});
+  assert.equal(images.length,1);
+  assert.match(images[0].src,/failed.jpg/);
+  images.shift().onerror();
+  assert.match(img.src,/img_broken/);
+  images.shift().onload();assert.match(img.src,/w1280\/large.jpg$/);
+  mount({...card,tmdb_id:34});
+  requests.shift()({id:34,backdrop_path:'/stale.jpg'});
+  img.mounted=false;images.shift().onload();
+  assert.match(img.src,/w1280\/large.jpg$/);
+  assert.equal(requests.length,0);
+}
+console.log('OK both native views recover from broken posters, wait for decode and reject detached cards');
+
+{
+  storage.clear();
+  const {sources,reply,queue}=start(['kb']);
+  sources.tmdb.get=(url,p,ok,fail)=>fail();
+  let path;
+  sources.kbua_channels.getBackdrop({...kbCard,slug:'mashle'},x=>path=x);
+  assert.equal(queue.length,1);
+  reply({id:319653,images:['/kb-fallback.jpg']});
+  assert.equal(path,'/kb-fallback.jpg');
+}
+console.log('OK verified KB gallery remains available when TMDB is offline');

@@ -187,5 +187,27 @@ console.log('OK Hikka release tiles follow late, resized and removed episode gri
   images.at(-1).onerror();assert.equal(box.shown,second);assert.ok(!second.removed);
   art.catalogFrame(box,c,'hero');timers.shift()();requests.shift()('/next.jpg');
   images.at(-1).onload();assert.match(box.shown.src,/next.jpg$/);
+  art.catalogFrame(box,c,'hero');timers.shift()();
+  requests.shift()('/broken.jpg',['/vertical.jpg','/wide.jpg']);
+  const poster=box.shown;
+  images.at(-1).onerror();
+  const vertical=images.at(-1);
+  vertical.naturalWidth=500;vertical.naturalHeight=750;vertical.onload();
+  assert.equal(box.shown,poster);
+  images.at(-1).onload();assert.match(box.shown.src,/wide.jpg$/);
+  art.catalogFrame(box,c,'hero');timers.shift()();requests.shift()('/late.jpg',['/later.jpg']);
+  const late=images.at(-1),current=art.catalogFrame(box,c,'hero'),count=images.length;
+  late.onerror();late.onload();
+  assert.equal(images.length,count);assert.equal(box.shown,current);
 }
 console.log('OK late artwork, failed image and banner rotation');
+
+{
+  const card=hua.card({slug:'film',media_type:'movie',title_en:'Film',title_ja:'Firumu',external:[
+    {url:'https://fake.themoviedb.org/movie/31'},{url:'https://www.themoviedb.org/tv/38'},
+    {url:'https://www.themoviedb.org/movie/58-film'}]});
+  assert.equal(card.hua_art_id,58);
+  assert.equal(card.hua_romaji,'Firumu');
+  assert.equal(card.id,'hua_film');assert.equal(card.tmdb_id,undefined);
+}
+console.log('OK verified Hikka external artwork IDs do not change playback identity');

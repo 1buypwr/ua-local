@@ -104,11 +104,14 @@
         return result;
     }
     // Share in-flight GETs, cache only validated JSON, never store account data.
-    function get(path, done) {
+    function get(path, done, onCancel) {
         var hit = cache[path];
         if (hit && hit.until > Date.now()) return done(hit.data);
-        if (pending[path]) return pending[path].callbacks.push(done);
-        var xhr = new XMLHttpRequest(), task = {xhr: xhr, callbacks: [done]};
+        if (pending[path]) {
+            if (onCancel) pending[path].cancelled.push(onCancel);
+            return pending[path].callbacks.push(done);
+        }
+        var xhr = new XMLHttpRequest(), task = {xhr: xhr, callbacks: [done], cancelled:onCancel?[onCancel]:[]};
         pending[path] = task;
         function finish(data) {
             if (pending[path] !== task) return;
@@ -124,6 +127,7 @@
             task.callbacks = [];
             finish(null);
             xhr.abort();
+            task.cancelled.forEach(function (fn) { fn(''); });
         };
         task.timer = setTimeout(function () { finish(null); xhr.abort(); }, 11000);
         xhr.onload = function () {
@@ -142,6 +146,118 @@
         Object.keys(pending).forEach(function (key) { pending[key].cancel(); });
         stopOpening();
     }
+  // Bundled in both standalone catalogs. One lookup per TMDB identity, even
+  // when the banner, the native card and Skin request it at the same time.
+  function tmdbArt(){
+    if(L.Api.uaBackdropV1)return L.Api.uaBackdropV1;
+    var saved=new Map(),jobs=new Map();
+    function paths(primary,gallery,poster){
+      var out=[];
+      function file(p){
+        return typeof p==='string'&&/^\/?[\w-]+\.(jpe?g|webp|png|avif)$/i.test(p)?'/'+p.replace(/^\//,''):'';
+      }
+      var cover=file(poster);
+      function add(p){
+        var url=file(p);
+        if(url&&url!==cover&&out.length<3&&out.indexOf(url)<0)out.push(url);
+      }
+      primary.forEach(add);
+      if(Array.isArray(gallery)&&out.length<3){
+        var ranked=[];
+        gallery.forEach(function(f,i){
+          if(!f)return;
+          var p=file(typeof f==='string'?f:f.file_path);
+          var ratio=f.width&&f.height?f.width/f.height:+f.aspect_ratio;
+          if(!p||p===cover||ratio&&ratio<1.3)return;
+          var score=(!f.iso_639_1?40:f.iso_639_1==='uk'?20:0)+
+            (ratio&&Math.abs(ratio-16/9)<0.1?15:0)+Math.min(+f.width||0,1920)/120+(+f.vote_average||0);
+          ranked.push({path:p,score:score,index:i});
+        });
+        ranked.sort(function(a,b){return b.score-a.score||a.index-b.index;});
+        ranked.forEach(function(f){add(f.path);});
+      }
+      return out;
+    }
+    function once(key,work,done){
+      var hit=saved.get(key);
+      if(hit&&hit.until>Date.now())return done(hit.paths[0]||'',hit.paths.slice(1));
+      if(jobs.has(key))return jobs.get(key).push(done);
+      var callbacks=[done],timer=setTimeout(function(){finish([]);},8500);
+      jobs.set(key,callbacks);
+      function active(){return jobs.get(key)===callbacks;}
+      function finish(list){
+        if(!active())return;
+        clearTimeout(timer);
+        jobs.delete(key);
+        if(saved.size>=80)saved.delete(saved.keys().next().value);
+        saved.set(key,{paths:list,until:Date.now()+(list.length?3600000:15000)});
+        callbacks.forEach(function(cb){try{cb(list[0]||'',list.slice(1));}catch(ignore){}});
+      }
+      function get(url,params,receive){
+        if(!active())return;
+        var settled=false;
+        function reply(data){
+          if(settled||!active())return;
+          settled=true;
+          try{receive(data);}catch(ignore){finish([]);}
+        }
+        try{L.Api.sources.tmdb.get(url,params,reply,function(){reply(null);});}
+        catch(ignore){reply(null);}
+      }
+      try{work(get,finish);}catch(ignore){finish([]);}
+    }
+    function resolve(type,id,done,season,year){
+      if(!Number.isSafeInteger(id)||id<=0||!L.Api.sources.tmdb||!L.Api.sources.tmdb.get)return done('',[]);
+      var url=type+'/'+id,langs='null,uk,en,ja';
+      once(url+(season?'/s'+season+'/'+year:''),function(get,finish){
+        function valid(data){return data&&+data.id===id&&!data.adult&&(!data.media_type||data.media_type===type);}
+        get(url,{filter:{append_to_response:'images',include_image_language:langs}},function(data){
+          if(!valid(data))return finish([]);
+          if(season&&!(Array.isArray(data.seasons)&&data.seasons.some(function(s){
+            return s&&+s.season_number===season&&+String(s.air_date).slice(0,4)===year;
+          })))return finish([]);
+          var gallery=data.images&&data.images.backdrops;
+          var list=paths([data.backdrop_path],gallery,data.poster_path);
+          if(list.length||Array.isArray(gallery))return finish(list);
+          // Some Lampa builds omit appended images from the detail response.
+          get(url+'/images',{filter:{include_image_language:langs}},function(images){
+            finish(valid(images)?paths([],images.backdrops,data.poster_path):[]);
+          });
+        });
+      },done);
+    }
+    function upgrade(img,c,lookup){
+      if(!img||img.__uaBackdrop===c||!L.TMDB||!L.TMDB.image)return;
+      img.__uaBackdrop=c;
+      var old=img.src;
+      function active(){
+        return img.__uaBackdrop===c&&document.body.contains(img)&&
+          (img.src===old||/img_broken\.svg/.test(img.src));
+      }
+      lookup(c,function(path,other){
+        var list=[path].concat(other||[]);
+        function next(){
+          if(!active()||!list.length)return;
+          var p=list.shift();
+          if(!p)return;
+          var url=L.TMDB.image('t/p/w1280'+p);
+          if(!url||url===old)return next();
+          var probe=new Image();
+          probe.referrerPolicy='no-referrer';
+          probe.onerror=next;
+          probe.onload=function(){
+            if(!active())return;
+            if(probe.naturalWidth<=probe.naturalHeight)return next();
+            img.style.display='';
+            img.src=url;
+          };
+          probe.src=url;
+        }
+        next();
+      });
+    }
+    return L.Api.uaBackdropV1={paths:paths,once:once,resolve:resolve,upgrade:upgrade};
+  }
     // The list endpoint often supplies only a poster. Keep real frames ahead of
     // the poster even when a subsequent TMDB response has empty artwork fields.
     function artUrl(path, size) {
@@ -153,36 +269,30 @@
     }
     function artwork(m, d, prev) {
         d=d || {}; prev=prev || {};
-        var paths=[], direct=m.background_image || '';
-        function add(v) {
-            var path=typeof v==='string' ? v : v && v.file_path;
-            if (!path || paths.length>=3) return;
-            if (/^https?:\/\//i.test(path)) { direct=direct || path; return; }
-            if (!/^\/?[\w-]+\.(jpe?g|png|webp|avif)$/i.test(path)) return;
-            path='/'+path.replace(/^\//,'');
-            if (paths.indexOf(path)<0) paths.push(path);
-        }
-        add(m.backdrop_path); add(d.backdrop_tmdb); add(prev.backdrop_path);
-        var frames=m.images && m.images.backdrops;
-        if (Array.isArray(frames)) frames.slice(0,3).forEach(add);
-        if (Array.isArray(d.images)) d.images.slice(0,3).forEach(add);
-        if (Array.isArray(prev.kb_frames)) prev.kb_frames.forEach(add);
+        var art=tmdbArt(), primary=[m.backdrop_path,d.backdrop_tmdb,prev.backdrop_path];
+        var cover=m.poster_path || d.poster_tmdb || prev.poster_path;
+        var direct=primary.find(function(p){return typeof p==='string' && /^https?:\/\//i.test(p);});
+        var paths=art.paths(primary,m.images && m.images.backdrops,cover);
+        if (paths.length<3) paths=art.paths(paths,d.images,cover);
+        if (paths.length<3) paths=art.paths(paths,prev.kb_frames,cover);
         m.backdrop_path=paths.shift() || '';
         if (paths.length) m.kb_frames=paths;
         else delete m.kb_frames;
         if (!m.poster_path) m.poster_path=d.poster_tmdb || prev.poster_path || '';
         if (!m.poster && prev.poster) m.poster=prev.poster;
-        m.background_image=direct || artUrl(m.backdrop_path,'w1280') || prev.background_image ||
+        m.background_image=artUrl(m.backdrop_path,'w1280') || direct || m.background_image || prev.background_image ||
             artUrl(m.poster_path,'w500') || artUrl(m.poster || m.img || prev.img,'w500');
         return m;
     }
     function nativeArt(e) {
         var m=e && e.data && e.data.movie;
         if (!m || !m.kinobaza_id || m.adult || !/^(complite|complete)$/.test(e.type)) return;
-        var root=e.body && (e.body[0] || e.body);
+        var activity=e.object && e.object.activity;
+        var body=e.body || (activity && activity.render && activity.render());
+        var root=body && (body[0] || body);
         var img=root && root.querySelector && root.querySelector('img.full-start__background');
-        if (!img || img.__kbArt) return;
-        img.__kbArt=true;
+        if (!img || img.__kbArt===m) return;
+        img.__kbArt=m;
         if (w.innerWidth>790) {
             img.style.left=img.style.top='0';
             img.style.width=img.style.height='100%';
@@ -193,9 +303,10 @@
         alternatives.push(artUrl(m.poster_path,'w500'),artUrl(m.poster || m.img,'w500'));
         var initial=img.src;
         function fit() {
-            if (img.naturalHeight>img.naturalWidth && w.innerWidth>790) {
-                img.style.objectFit='contain';
-                img.style.objectPosition='94% center';
+            if (w.innerWidth>790) {
+                var portrait=img.naturalHeight>img.naturalWidth;
+                img.style.objectFit=portrait?'contain':'cover';
+                img.style.objectPosition=portrait?'94% center':'center 38%';
             }
         }
         img.addEventListener('load',fit);
@@ -212,6 +323,7 @@
             if (!img.naturalWidth || /img_broken\.svg/.test(initial)) img.onerror();
             else fit();
         }
+        if (!m.backdrop_path) tmdbArt().upgrade(img,m,getBackdrop);
     }
     function card(d, forceTV) {
         var tv = +d.type_tmdb === 2 || (+d.type_tmdb !== 1 && (forceTV || +d.number_of_episodes > 0 || +d.number_of_seasons > 0));
@@ -281,7 +393,7 @@
             if (!c || !(+c.kinobaza_id > 0) || !/^[\w-]+$/.test(c.slug || '')) return;
             var key = 'kb_' + c.kinobaza_id, old = refs[key] || {};
             var type = c.method || (c.name ? 'tv' : 'movie');
-            var tm = +c.themoviedb_id || (old.type && old.type !== type ? 0 : +old.tm) || 0;
+            var tm = +c.themoviedb_id || (old.slug === c.slug && old.type === type ? +old.tm : 0) || 0;
             if (old.slug !== c.slug || old.tm !== tm || old.type !== type) {
                 delete refs[key];
                 refs[key] = {slug:c.slug, tm:tm, type:type};
@@ -300,7 +412,11 @@
         if (!id) return copy(c);
         var ref = references()['kb_' + id] || {};
         var item = copy(c, {kinobaza_id:id, slug:c.slug || ref.slug});
-        if (+ref.tm > 0) item.tmdb_id = item.themoviedb_id = +ref.tm;
+        var type = c.method || c.media_type || (c.name ? 'tv' : '');
+        if (ref.slug === item.slug && (!type || type === ref.type)) {
+            if (!type && ref.type) item.method = ref.type;
+            if (+ref.tm > 0 && !c.tmdb_id && !c.themoviedb_id) item.tmdb_id = item.themoviedb_id = +ref.tm;
+        }
         return item;
     }
     function readyMovie(raw, details) {
@@ -499,25 +615,53 @@
                     page:1, query:encodeURIComponent(decode(p.query || ''))});
             }};
     }
-    // The home feed has no wide art. Resolve only the visible slide, sharing
-    // the normal details cache and any in-flight request for this exact record.
+    // Prefer the verified TMDB link on saved cards. A numeric KB ID is never
+    // interchangeable with a TMDB ID, even when both happen to be equal.
     function getBackdrop(c, done) {
-        var item=restoreCard(c);
-        if (!item.kinobaza_id || !/^[\w-]+$/.test(item.slug || '') || child()) return done('');
-        get('/'+item.slug,function(d) {
-            if (!d || +d.id!==+item.kinobaza_id) return done('');
-            var path=artwork({},d).backdrop_path, id=+d.themoviedb_id;
-            if (path || !tmdb.get || !(id>0) || !/^[12]$/.test(d.type_tmdb)) return done(path);
-            var key=(+d.type_tmdb===2?'tv/':'movie/')+id;
-            var hit=cache[key];
-            if (hit && hit.until>Date.now()) return done(hit.data);
-            tmdb.get(key,{},function (data) {
-                var frame=data && +data.id===id && !data.adult && data.backdrop_path;
-                if (!frame) return done('');
-                remember(key,frame);
-                done(frame);
-            },function () { done(''); });
-        });
+        if (!c || c.adult || child()) return done('');
+        var item=restoreCard(c), art=tmdbArt();
+        if (!item.kinobaza_id) return done('');
+        var id=+(item.tmdb_id || item.themoviedb_id), type=item.method || item.media_type;
+        var slug=/^[\w-]+$/.test(item.slug || '') ? item.slug : '';
+        var details=slug && cache['/'+slug];
+        if (details && details.until>Date.now() && +details.data.id===+item.kinobaza_id) return use(details.data);
+        if (id>0 && /^(movie|tv)$/.test(type) && tmdb.get) {
+            return art.resolve(type,id,function(path,rest) {
+                if (path || !slug) return done(path,rest);
+                // A verified ID can outlive a failed TMDB connection. KB may
+                // still have its own cached list of image paths for this title.
+                get('/'+slug,use,done);
+            });
+        }
+        if (!slug) return byImdb(item.imdb_id,type);
+        get('/'+slug,use,done);
+        function byImdb(value,kind) {
+            var digits=String(value || '').replace(/^tt/i,'');
+            if (!tmdb.get || !/^[0-9]{1,10}$/.test(digits) || !+digits || !/^(movie|tv)$/.test(kind)) return done('');
+            var imdb='tt'+(digits.length<7?('0000000'+digits).slice(-7):digits);
+            art.once('find/'+kind+'/'+imdb,function(request,finish) {
+                request('find/'+imdb,{filter:{external_source:'imdb_id'}},function(data) {
+                    var matches=data && data[kind+'_results'];
+                    if (!Array.isArray(matches) || matches.length!==1) return finish([]);
+                    var row=matches[0];
+                    if (!row || row.adult || (row.media_type && row.media_type!==kind)) return finish([]);
+                    var list=art.paths([row.backdrop_path],null,row.poster_path);
+                    if (list.length) return finish(list);
+                    art.resolve(kind,+row.id,function(path,rest){finish(path?[path].concat(rest):[]);});
+                });
+            },done);
+        }
+        function use(d) {
+            if (!d) return byImdb(item.imdb_id,type);
+            if (d.adult || +d.id!==+item.kinobaza_id) return done('');
+            var m=artwork({},d);
+            if (m.backdrop_path) return done(m.backdrop_path,m.kb_frames || []);
+            var kind=+d.type_tmdb===2?'tv':+d.type_tmdb===1?'movie':type;
+            if (!/^(tv|movie)$/.test(kind)) return done('');
+            var verified=+d.themoviedb_id || (kind===type && id);
+            if (verified>0) return art.resolve(kind,verified,done);
+            byImdb(d.imdb_id || item.imdb_id,kind);
+        }
     }
     function source() {
         var genres = ['Бойовик','Пригоди','Фентезі','Жахи','Трилер','Комедія','Драма','Біографія',

@@ -250,11 +250,11 @@ function frame(box,c,area,native,onEmpty){
  if(native&&config.detailArt==='auto'&&c.backdrop_path&&/\/w1280\//.test(native.src)&&
     native.src.slice(-c.backdrop_path.length)===c.backdrop_path)add(native.src);
  if(!urls.length)add(c.backdrop_path);
+ if(Array.isArray(c.kb_frames))c.kb_frames.slice(0,2).forEach(function(p){add(p);});
  if(!urls.length||!c.backdrop_path||!c.kinobaza_id||String(c.background_image).slice(-c.backdrop_path.length)!==c.backdrop_path)add(c.background_image);
  add(c.backdrop);
- if(Array.isArray(c.kb_frames))c.kb_frames.slice(0,2).forEach(function(p){add(p);});
  var frames=c.images&&c.images.backdrops;
- if(Array.isArray(frames))frames.slice(0,2).forEach(function(f){add(f&&f.file_path);});
+ if(!c.kinobaza_id&&Array.isArray(frames))frames.slice(0,2).forEach(function(f){add(f&&f.file_path);});
  add(c.poster_path,'w500');add(c.poster);add(c.img);
  if(!urls.length)return;
  var img=el('img','sk-background',null,box);
@@ -283,7 +283,7 @@ function frame(box,c,area,native,onEmpty){
 // replace a later slide, or blank the existing artwork when the CDN fails.
 function catalogFrame(box,c,area,native){
  var sources=L.Api&&L.Api.sources||{},provider=sources[c.kinobaza_id?'kbua_channels':c.source];
- if(c.backdrop_path||!provider||!provider.getBackdrop||restricted()||c.adult)return frame(box,c,area,native);
+ if((c.backdrop_path&&c.backdrop_path!==c.poster_path)||!provider||!provider.getBackdrop||restricted()||c.adult)return frame(box,c,area,native);
  var stamp={},pending=true;
  box.__skFrame=stamp;
  var initial=frame(box,c,area,native,function(){initial=null;empty();});
@@ -296,21 +296,30 @@ function catalogFrame(box,c,area,native){
  function currentFrame(){return box.__skFrame===stamp&&alive(box)&&config.enabled;}
  function request(){
   if(!currentFrame())return;
-  provider.getBackdrop(c,function(path){
+  provider.getBackdrop(c,function(path,alternatives){
    if(!currentFrame())return;
-   var reuse=native&&config.detailArt==='auto'&&path&&native.src.slice(-path.length)===path;
-   var url=reuse?native.src:safeImage(path,size(area));
-   if(!url){pending=false;return empty();}
-   var next=el('img','sk-background');
-   next.alt='';next.decoding='async';next.referrerPolicy='no-referrer';
-   next.onload=function(){
+   var paths=[path].concat(Array.isArray(alternatives)?alternatives.slice(0,2):[]);
+   function attempt(){
     if(!currentFrame())return;
-    if(initial){initial.onerror=initial.onload=null;remove(initial);}
-    box.appendChild(next);
-    if(native)native.classList.add('sk-behind-frame');
-   };
-   next.onerror=function(){pending=false;empty();};
-   next.src=url;
+    if(!paths.length){pending=false;return empty();}
+    var candidate=paths.shift();
+    var auto=native&&config.detailArt==='auto';
+    var reuse=auto&&candidate&&native.src.slice(-candidate.length)===candidate;
+    var url=reuse?native.src:safeImage(candidate,auto&&native.__uaBackdrop?'w1280':size(area));
+    if(!url)return attempt();
+    var next=el('img','sk-background');
+    next.alt='';next.decoding='async';next.referrerPolicy='no-referrer';
+    next.onload=function(){
+     if(!currentFrame())return;
+     if(next.naturalWidth&&next.naturalWidth<=next.naturalHeight)return attempt();
+     if(initial){initial.onerror=initial.onload=null;remove(initial);}
+     box.appendChild(next);
+     if(native)native.classList.add('sk-behind-frame');
+    };
+    next.onerror=attempt;
+    next.src=url;
+   }
+   attempt();
   });
  }
  if(area==='hero')setTimeout(request,300);

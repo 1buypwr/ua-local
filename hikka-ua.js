@@ -119,6 +119,15 @@
       hua_media:a.media_type,hua_native:str(a.title_native),has_franchise:a.has_franchise,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
       genres:rows(a.genres).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
       status:({finished:'Ended',ongoing:'Returning Series',announced:'Planned',discontinued:'Canceled'})[a.status]||a.status};
+    if(a.nsfw)c.adult=true;
+    if(a.title_ja)c.hua_romaji=str(a.title_ja);
+    var art=+(a.tmdb_id||a.themoviedb_id||a.hua_art_id);
+    rows(a.external).some(function(link){
+      var m=String(link.url||'').match(/^https?:\/\/(?:www\.)?themoviedb\.org\/(tv|movie)\/(\d+)(?:[-/?#]|$)/i);
+      if(!art&&m&&m[1]===c.method)art=+m[2];
+      return !!art;
+    });
+    if(Number.isSafeInteger(art)&&art>0)c.hua_art_id=art;
     if(a.translated_ua)c.quality='UA';
     if(film)c.release_date=start;
     else{
@@ -362,6 +371,10 @@
       if(!merged.background_image&&!merged.cover&&original.background_image&&original.background_image!==original.poster)
         merged.background_image=original.background_image;
       if(!merged.mal_id)merged.mal_id=original.mal_id;
+      if(!merged.title_native)merged.title_native=original.hua_native;
+      if(!merged.title_ja)merged.title_ja=original.hua_romaji;
+      merged.hua_art_id=original.hua_art_id||original.tmdb_id||original.themoviedb_id;
+      if(original.adult)merged.nsfw=true;
       if(!merged.year)merged.year=original.year;
       if(!merged.episodes_total)merged.episodes_total=original.number_of_episodes;
       if(merged.episodes_released==null)merged.episodes_released=original.episodes_released;
@@ -653,12 +666,123 @@
       }
     }).catch(function(){ /* A missing franchise must not block the title. */ });
   }
+  // Bundled in both standalone catalogs. One lookup per TMDB identity, even
+  // when the banner, the native card and Skin request it at the same time.
+  function tmdbArt(){
+    if(L.Api.uaBackdropV1)return L.Api.uaBackdropV1;
+    var saved=new Map(),jobs=new Map();
+    function paths(primary,gallery,poster){
+      var out=[];
+      function file(p){
+        return typeof p==='string'&&/^\/?[\w-]+\.(jpe?g|webp|png|avif)$/i.test(p)?'/'+p.replace(/^\//,''):'';
+      }
+      var cover=file(poster);
+      function add(p){
+        var url=file(p);
+        if(url&&url!==cover&&out.length<3&&out.indexOf(url)<0)out.push(url);
+      }
+      primary.forEach(add);
+      if(Array.isArray(gallery)&&out.length<3){
+        var ranked=[];
+        gallery.forEach(function(f,i){
+          if(!f)return;
+          var p=file(typeof f==='string'?f:f.file_path);
+          var ratio=f.width&&f.height?f.width/f.height:+f.aspect_ratio;
+          if(!p||p===cover||ratio&&ratio<1.3)return;
+          var score=(!f.iso_639_1?40:f.iso_639_1==='uk'?20:0)+
+            (ratio&&Math.abs(ratio-16/9)<0.1?15:0)+Math.min(+f.width||0,1920)/120+(+f.vote_average||0);
+          ranked.push({path:p,score:score,index:i});
+        });
+        ranked.sort(function(a,b){return b.score-a.score||a.index-b.index;});
+        ranked.forEach(function(f){add(f.path);});
+      }
+      return out;
+    }
+    function once(key,work,done){
+      var hit=saved.get(key);
+      if(hit&&hit.until>Date.now())return done(hit.paths[0]||'',hit.paths.slice(1));
+      if(jobs.has(key))return jobs.get(key).push(done);
+      var callbacks=[done],timer=setTimeout(function(){finish([]);},8500);
+      jobs.set(key,callbacks);
+      function active(){return jobs.get(key)===callbacks;}
+      function finish(list){
+        if(!active())return;
+        clearTimeout(timer);
+        jobs.delete(key);
+        if(saved.size>=80)saved.delete(saved.keys().next().value);
+        saved.set(key,{paths:list,until:Date.now()+(list.length?3600000:15000)});
+        callbacks.forEach(function(cb){try{cb(list[0]||'',list.slice(1));}catch(ignore){}});
+      }
+      function get(url,params,receive){
+        if(!active())return;
+        var settled=false;
+        function reply(data){
+          if(settled||!active())return;
+          settled=true;
+          try{receive(data);}catch(ignore){finish([]);}
+        }
+        try{L.Api.sources.tmdb.get(url,params,reply,function(){reply(null);});}
+        catch(ignore){reply(null);}
+      }
+      try{work(get,finish);}catch(ignore){finish([]);}
+    }
+    function resolve(type,id,done,season,year){
+      if(!Number.isSafeInteger(id)||id<=0||!L.Api.sources.tmdb||!L.Api.sources.tmdb.get)return done('',[]);
+      var url=type+'/'+id,langs='null,uk,en,ja';
+      once(url+(season?'/s'+season+'/'+year:''),function(get,finish){
+        function valid(data){return data&&+data.id===id&&!data.adult&&(!data.media_type||data.media_type===type);}
+        get(url,{filter:{append_to_response:'images',include_image_language:langs}},function(data){
+          if(!valid(data))return finish([]);
+          if(season&&!(Array.isArray(data.seasons)&&data.seasons.some(function(s){
+            return s&&+s.season_number===season&&+String(s.air_date).slice(0,4)===year;
+          })))return finish([]);
+          var gallery=data.images&&data.images.backdrops;
+          var list=paths([data.backdrop_path],gallery,data.poster_path);
+          if(list.length||Array.isArray(gallery))return finish(list);
+          // Some Lampa builds omit appended images from the detail response.
+          get(url+'/images',{filter:{include_image_language:langs}},function(images){
+            finish(valid(images)?paths([],images.backdrops,data.poster_path):[]);
+          });
+        });
+      },done);
+    }
+    function upgrade(img,c,lookup){
+      if(!img||img.__uaBackdrop===c||!L.TMDB||!L.TMDB.image)return;
+      img.__uaBackdrop=c;
+      var old=img.src;
+      function active(){
+        return img.__uaBackdrop===c&&document.body.contains(img)&&
+          (img.src===old||/img_broken\.svg/.test(img.src));
+      }
+      lookup(c,function(path,other){
+        var list=[path].concat(other||[]);
+        function next(){
+          if(!active()||!list.length)return;
+          var p=list.shift();
+          if(!p)return;
+          var url=L.TMDB.image('t/p/w1280'+p);
+          if(!url||url===old)return next();
+          var probe=new Image();
+          probe.referrerPolicy='no-referrer';
+          probe.onerror=next;
+          probe.onload=function(){
+            if(!active())return;
+            if(probe.naturalWidth<=probe.naturalHeight)return next();
+            img.style.display='';
+            img.src=url;
+          };
+          probe.src=url;
+        }
+        next();
+      });
+    }
+    return L.Api.uaBackdropV1={paths:paths,once:once,resolve:resolve,upgrade:upgrade};
+  }
   // Identity is used only to fetch artwork. Never replace the Hikka card or its season.
-  var artCache=new Map(),artPending=new Map();
   function artId(c){
-    var explicit=Number(c.tmdb_id||c.themoviedb_id);
+    var explicit=Number(c.hua_art_id||c.tmdb_id||c.themoviedb_id);
     if(Number.isSafeInteger(explicit)&&explicit>0)return explicit;
-    if(c.method==='movie'||!c.mal_id)return 0;
+    if(c.method==='movie'||c.media_type==='movie'||!c.mal_id)return 0;
     var mal=+c.mal_id,known={52299:127532,58567:127532,52211:204832,55813:204832,
       54492:220542,58514:220542,61987:220542,34572:73223,61967:73223};
     if(known[mal])return known[mal];
@@ -668,53 +792,62 @@
     }):[];
     return hits.length===1?hits[0].tm:0;
   }
+  function artName(title){
+    var value=str(title).toLowerCase();
+    if(value.normalize)value=value.normalize('NFKC');
+    return value.replace(/['’‘`]/g,'').replace(/[\s.:,!?~"–—_()\[\]・。、「」-]+/g,' ').trim();
+  }
   function getBackdrop(c,done){
     var tm=L.Api.sources.tmdb;
     if(!tm||!tm.get||!c||c.source!==source||c.adult)return done('');
-    var id=artId(c),type=c.method==='movie'?'movie':'tv',year=+c.year;
-    var name=str(c.hua_native||c.original_title||c.title);
-    if(!id&&(!year||name.length<2||!slugOf(c)||!['movie','tv','ona'].includes(c.hua_media)))return done('');
-    var key=type+'/'+(id||slugOf(c)),hit=artCache.get(key);
-    if(hit&&hit.until>Date.now())return done(hit.path);
-    if(artPending.has(key))return artPending.get(key).push(done);
-    var callbacks=[done],timer=setTimeout(function(){finish();},6500);
-    artPending.set(key,callbacks);
-    function finish(data){
-      if(artPending.get(key)!==callbacks)return;
-      clearTimeout(timer);
-      artPending.delete(key);
-      var result;
-      if(id)result=data&&+data.id===id&&data;
-      else{
-        // A translated or partial title alone is insufficient for a match.
-        var matches=rows(data&&data.results).filter(function(x){
-          return !x.adult&&x.original_language==='ja'&&Array.isArray(x.genre_ids)&&x.genre_ids.indexOf(16)>=0&&
-            Number(String(x.release_date||x.first_air_date||'').slice(0,4))===year&&
-            str(x.original_title||x.original_name).toLowerCase()===name.toLowerCase();
-        });
-        if(matches.length===1)result=matches[0];
-      }
-      var path=result&&!result.adult&&result.backdrop_path;
-      if(!/^\/[\w-]+\.(jpg|png|webp)$/i.test(path||''))path='';
-      if(artCache.size>=80)artCache.delete(artCache.keys().next().value);
-      artCache.set(key,{path:path,until:Date.now()+(path?3600000:120000)});
-      callbacks.forEach(function(cb){cb(path);});
+    var art=tmdbArt(),id=artId(c),type=c.method==='movie'||c.media_type==='movie'?'movie':'tv',year=+c.year;
+    if(id)return art.resolve(type,id,done);
+    if(!year||!slugOf(c)||!['movie','tv','ona'].includes(c.hua_media))return done('');
+    var names=[],queries=[],season=type==='tv'?releaseNumber(c):1;
+    function add(title,lang){
+      var name=artName(title);
+      if(name.length<2||names.indexOf(name)>=0)return;
+      names.push(name);
+      queries.push({query:encodeURIComponent(str(title)),langs:lang});
     }
-    try{tm.get(id?key:'search/'+type,id?{}:{query:encodeURIComponent(name)},finish,function(){finish();});}
-    catch(ignore){finish();}
-  }
-  function nativeBackdrop(root,c){
-    var img=root.find('img.full-start__background')[0];
-    if(!img||c.backdrop_path||!L.TMDB||!L.TMDB.image)return;
-    var old=img.src;
-    getBackdrop(c,function(path){
-      if(!path||!document.body.contains(img)||img.src!==old)return;
-      var next=L.TMDB.image('t/p/w1280'+path);
-      if(!next||next===old)return;
-      var error=img.onerror;
-      img.onerror=function(){img.onerror=error;img.src=old;};
-      img.src=next;
-    });
+    add(c.hua_native,'ja-JP');
+    var english=c.original_title||c.original_name;
+    if(season>1){
+      // A later season can be part of an older TMDB show. Only remove an
+      // explicit season suffix, then verify its season number AND air year.
+      var base=str(english).replace(/\s*[:–-]?\s+(?:season\s*\d+|\d+(?:st|nd|rd|th)\s+season|s\d+)$/i,'');
+      if(base!==english)add(base,'en-US');
+    }
+    add(english,'en-US');
+    add(c.title||c.name,'uk-UA');
+    add(c.hua_romaji,'en-US');
+    if(!queries.length)return done('');
+    art.once('hua/'+type+'/'+slugOf(c)+'/'+year,function(get,finish){
+      var index=0;
+      function search(){
+        if(index>=Math.min(queries.length,3))return finish([]);
+        get('search/'+type,queries[index++],function(data){
+          if(!data||!Array.isArray(data.results))return finish([]);
+          var matches=rows(data.results).filter(function(x){
+            var start=+String(x.release_date||x.first_air_date||'').slice(0,4);
+            return !x.adult&&(!x.media_type||x.media_type===type)&&x.original_language==='ja'&&
+              Array.isArray(x.genre_ids)&&x.genre_ids.indexOf(16)>=0&&
+              (start===year||season>1&&start>0&&start<year)&&
+              [x.original_title||x.original_name,x.title||x.name].some(function(n){return names.indexOf(artName(n))>=0;});
+          });
+          if(!matches.length)return search();
+          if(matches.length!==1)return finish([]);
+          var row=matches[0],check=season>1&&(+String(row.first_air_date).slice(0,4)<year||
+            (base!==english&&artName(row.name||row.original_name)===artName(base)));
+          var list=art.paths([row.backdrop_path],null,row.poster_path);
+          if(!check&&list.length)return finish(list);
+          art.resolve(type,+row.id,function(path,others){
+            finish(path?[path].concat(others):[]);
+          },check?season:0,year);
+        });
+      }
+      search();
+    },done);
   }
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
@@ -757,8 +890,8 @@
       var c=e.data&&e.data.movie;
       if(!/^(complite|complete)$/.test(e.type)||!c||c.source!==source||!e.object||!e.object.activity)return;
       var root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
+      if(!c.adult&&!c.backdrop_path)tmdbArt().upgrade(root.find('img.full-start__background')[0],c,getBackdrop);
       if(!bar.length||bar.find('.hua-actions').length)return;
-      nativeBackdrop(root,c);
       seasonRail(root,c,bar,e.object.activity,e.link||e.object.activity.component);
       var btn=$('<div class="full-start__button selector hua-actions">'+icon+'<span>Hikka</span></div>').appendTo(bar),last=0;
       btn.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();actions(c,btn,root);}});
