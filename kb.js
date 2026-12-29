@@ -450,7 +450,11 @@
         registered = [];
         channels.forEach(function (ch) {
             var row = {screen:['main'], name:ch.name, title:ch.title, index:ch.index,
-                call:function () { return !child() && enabled(ch) ? loader(ch) : []; }};
+                call:function (p) {
+                    if (p && p.component && p.component!=='main') return [];
+                    if (p && p.source && !/^(tmdb|cub|kbua_channels)$/.test(p.source)) return [];
+                    return !child() && enabled(ch) ? loader(ch) : [];
+                }};
             registered.push(row);
             R.add(row);
         });
@@ -482,7 +486,7 @@
             var row={name:'dorama_ua_'+key,title:'Dorama UA · '+groups[key],index:5+i*4,screen:['main'],
                 call:function (params) {
                     var target=params && params.source || (S.field && S.field('source'));
-                    return target!==ID || child() || !enabled(row) ? [] : dorama.channel(key,true);
+                    return target!==ID || params && params.component && params.component!=='main' || child() || !enabled(row) ? [] : dorama.channel(key,true);
                 }};
             installed.push(row);
             R.add(row);

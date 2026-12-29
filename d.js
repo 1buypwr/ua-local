@@ -156,6 +156,12 @@
         var page = Math.max(1,parseInt(p.page,10)||1), key=p.url, q=decode(p.query || '').trim();
         if (child() || (!q && !Object.prototype.hasOwnProperty.call(groups,key))) return fail();
         function show(cards,total) {
+            // Lampa's wide background mode ignores the poster without a fallback.
+            cards=cards.map(function (c) {
+                if (c.backdrop_path || c.background_image) return c;
+                if (c.poster_path) return copy(c,{backdrop_path:c.poster_path});
+                return copy(c,{background_image:c.poster || c.img || ''});
+            });
             ok({title:q ? NAME : groups[key],url:q ? 'search' : key,query:p.query,source:ID,
                 page:page,total_pages:total,more:page<total,results:cards});
         }
@@ -363,7 +369,9 @@
         };
     }
     function category(p,ok,fail) {
-        var parts=[loader('hot',false)];
+        // Keep the personal rows on the main screen. This tab has its own feed.
+        var keys=['hot','audio','fresh','soon','KR','CN','JP','TH','TW','dragon','jtbc','sbs','netflix','disney'];
+        var parts=keys.map(function (key) { return loader(key,false); });
         function next(ready,empty) { L.Api.partNext(parts,4,ready,empty || function () { ready([]); }); }
         next(ok,fail);
         return next;
@@ -384,7 +392,7 @@
             }};
     }
     function open() {
-        L.Activity.push({component:'category_full',source:ID,title:NAME,url:'hot',page:1});
+        L.Activity.push({component:'category',source:ID,title:NAME,url:'',page:1});
     }
     function menu(body) {
         var root;
@@ -413,7 +421,7 @@
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_catalog',type:'select',default:'auto',
                 values:{auto:'Автоматично',kb:'КіноБаза',tmdb:'TMDB'}},field:{name:'Джерело добірок за країнами',
                 description:'Автоматично слідує за КіноБазою або використовує TMDB. Озвучку перевіряє Кінобаза.'}});
-            L.SettingsApi.addParam({component:ID,param:{name:ID+'_open',type:'button'},field:{name:'Відкрити каталог'},onChange:open});
+            L.SettingsApi.addParam({component:ID,param:{name:ID+'_open',type:'button'},field:{name:'Відкрити канали Dorama UA'},onChange:open});
         }
         L.Listener.follow('activity',function (e) {
             if (e.type==='destroy' && e.object) stopOpening(e.object);

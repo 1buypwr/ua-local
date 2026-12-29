@@ -96,17 +96,17 @@ for(const files of [['kb'],['d'],['d','kb']]){
   again.rows.push({call:()=>cb=>cb({results:[{id:14,source:'tmdb'},{id:'kb_8',source:'kbua_channels'}]})});
   let tasks;
   again.sources.hikka_ua.main({source:'hikka_ua'},t=>tasks=t);
-  assert.equal(tasks.length,5);
-  tasks.at(-1)(r=>assert.deepEqual(Array.from(r.results,c=>c.source),['tmdb','kbua_channels']));
+  assert.equal(tasks.length,4,'Only Hikka rows with the selected visibility, no global rows');
   const data=await new Promise(resolve=>{
     tasks[0](resolve);
     setImmediate(()=>{
       assert.match(again.queue[0].url,/anime/);
-      again.reply({list:[{slug:'series-season-2',title_en:'Series Season 2',media_type:'tv',mal_id:12}]});
+      again.reply({list:[{slug:'series-season-2',title_en:'Series Season 2',image:'https://cdn.hikka.io/image.jpg',media_type:'tv',mal_id:12}]});
     });
   });
   assert.equal(data.title,'З українським перекладом');
   const c=data.results[0], p={card:c,id:c.id};
+  assert.equal(c.background_image,c.poster);
   let count=0;
   const ok=({movie:m})=>{count++;assert.equal(m.id,'hua_series-season-2');assert.equal(m.mal_id,12);};
   again.sources.hikka_ua.full(p,ok,assert.fail);
@@ -124,6 +124,31 @@ for (const order of [['kb','d','hikka-ua'],['d','hikka-ua','kb'],['hikka-ua','kb
   storage.set('dorama_ua_layout_home',{order:['KR','audio'],visible:['KR','audio']});
   storage.set('hua_channels_v1',{shared:['ua']});
   const env=start(order);
+  for(const target of ['hikka_ua','dorama_ua']){
+    const params={source:target,component:'main'};
+    for(const row of env.rows)assert.equal(row.call(params).length,0);
+    let tasks;
+    env.sources[target].main(params,t=>tasks=t);
+    assert.equal(tasks.length,target==='hikka_ua'?5:14);
+  }
+  let dest;
+  env.Lampa.Activity={push:p=>dest=p};
+  env.buttons.dorama_ua_open();
+  assert.equal(dest.component,'category');
+  assert.equal(dest.source,'dorama_ua');
+  let parts;
+  env.sources.dorama_ua.category(dest,t=>parts=t);
+  const sample={origin_country:['KR'],original_language:'ko',genre_ids:[18]};
+  let hot,audio;
+  parts[0](data=>hot=data);
+  env.reply({results:[{...sample,id:71,name:'Дорама',poster_path:'/one.jpg'}]});
+  assert.equal(hot.title,'Популярні дорами');
+  assert.equal(hot.results[0].backdrop_path,'/one.jpg');
+  parts[1](data=>audio=data);
+  env.reply({total:1,data:[{slug:'drama',id:31,number_of_episodes:8,has_ukr_translation:1,
+    name_original:'드라마',poster_kinobaza:'poster.jpg'}]});
+  assert.equal(audio.title,'З українською озвучкою');
+  assert.equal(audio.results[0].background_image,'https://i.kinobazaua.com/w300/poster.jpg');
   const rows=env.rows.filter(r=>r.name.startsWith('dorama_ua_'));
   assert.deepEqual(rows.map(r=>r.name),['dorama_ua_KR','dorama_ua_audio']);
   assert.equal(typeof rows[0].call({source:'kbua_channels'}),'function');

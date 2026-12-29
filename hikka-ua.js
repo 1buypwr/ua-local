@@ -112,7 +112,8 @@
     var c={id:'hua_'+a.slug,slug:a.slug,mal_id:a.mal_id,source:source,title:title,original_title:orig,
       method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:[],
       year:a.year,release_year:String(a.year||''),vote_average:Number(a.score||a.native_score||0),
-      poster:a.image,img:a.image,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
+      poster:a.image,img:a.image,background_image:a.background_image||a.cover||a.image,
+      hua_media:a.media_type,has_franchise:a.has_franchise,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
       genres:rows(a.genres).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
       status:({finished:'Ended',ongoing:'Returning Series',announced:'Planned',discontinued:'Canceled'})[a.status]||a.status};
     if(a.translated_ua)c.quality='UA';
@@ -221,42 +222,18 @@
         call:function(p){
           var target=p&&p.source||(S.field&&S.field('source'));
           if(target==='kbua_channels'&&/^(false|0)$/.test(String(S.get('kbua_channels_hikka',true))))return [];
-          if(target===source||L.Account&&L.Account.Permit&&L.Account.Permit.child)return [];
+          if(target&&!/^(tmdb|cub|kbua_channels)$/.test(target))return [];
+          if(p&&p.component&&p.component!=='main'||L.Account&&L.Account.Permit&&L.Account.Permit.child)return [];
           return loader(k,null,true);
         }});
     });
   }
   function feed(p,ok,fail,main){
-    var R=L.ContentRows,type=main?null:['movie','tv'].includes(p.url)?p.url:null;
+    // Dedicated anime feeds must never merge the global ContentRows registry.
+    var type=!main&&['movie','tv'].includes(p.url)?p.url:null;
     var state=homeLayout();
-    var keys=main?state.order.filter(function(k){return !state.hidden.includes(k);}):type?['top','ua','soon']:defaults;
-    var tasks=keys.map(function(k){
-      var load=loader(k,type,false);
-      return main&&R&&R.named?R.named('hua_main_'+k,'Hikka UA · '+lines[k],load):load;
-    });
-    if(main&&R&&R.call){
-      if(!p.source)p.source=source;
-      R.call('main',p,tasks);
-      // Lampa falls back to the active source for cards without a source.
-      tasks.forEach(function(task,i){
-        var wrap=function(next){
-          function deliver(row){
-            if(row&&Array.isArray(row.results)){
-              row=Object.assign({},row,{results:row.results.map(function(c){
-                if(!c||c.source||!(+c.id>0))return c;
-                var target=!row.watches&&row.source&&row.source!==source&&L.Api.sources[row.source];
-                return Object.assign({},c,{source:target&&target.full?row.source:'tmdb'});
-              })});
-            }
-            next(row);
-          }
-          if(typeof task==='function')task(deliver);else deliver(task);
-        };
-        wrap.row_name=task&&task.row_name;
-        wrap.row_title=task&&task.row_title;
-        tasks[i]=wrap;
-      });
-    }
+    var keys=type?['top','ua','soon']:state.order.filter(function(k){return !state.hidden.includes(k);});
+    var tasks=keys.map(function(k){return loader(k,type,false);});
     function next(done,empty){L.Api.partNext(tasks,3,done,empty||function(){done([]);});}
     next(ok,fail);return next;
   }
@@ -316,6 +293,7 @@
       movie.id='hua_'+slug;
       movie.slug=slug;
       movie.source=source;
+      movie.background_image=movie.background_image||movie.poster||movie.img;
       movie.method=movie.media_type=movie.name||movie.method==='tv'||movie.media_type==='tv'?'tv':'movie';
       movie.title=str(movie.title||movie.name||original.title||original.name||slug);
       movie.original_title=str(movie.original_title||movie.original_name||movie.title);
@@ -460,6 +438,82 @@
       }),item('Змінити статус у Hikka та Lampa',edit)];
     choose('Hikka UA',items);
   }
+  // Preserve the Hikka slug, MAL ID and local episode numbering of each release.
+  function relatedReleases(c,data){
+    var types={tv:'Серіал',ona:'ONA',movie:'Фільм',ova:'OVA',special:'Спецвипуск',tv_special:'Спецвипуск'};
+    var slug=slugOf(c),seen=new Set(),items=[];
+    rows(data.list).forEach(function(row){
+      var a=row.anime||row;
+      if(!a.slug||seen.has(a.slug)||a.nsfw||!Object.prototype.hasOwnProperty.call(types,a.media_type))return;
+      seen.add(a.slug);
+      items.push(card(a));
+    });
+    if(!seen.has(slug))items.push(c);
+    function stamp(x){return x.first_air_date||x.release_date||String(x.year||'9999');}
+    items.sort(function(a,b){
+      return stamp(a).localeCompare(stamp(b))||releaseNumber(a)-releaseNumber(b);
+    });
+    var at=items.findIndex(function(x){return slugOf(x)===slug;});
+    var first=items.find(function(x){return x.hua_media==='tv'||x.hua_media==='ona';});
+    var prefix=first&&first.title?first.title+': ':'';
+    return items.map(function(x,i){
+      var type=types[x.hua_media],num=releaseNumber(x);
+      var label=prefix&&x.title.indexOf(prefix)===0?x.title.slice(prefix.length):x.title;
+      if(['tv','ona'].includes(x.hua_media)&&(num>1||first===x))type='Сезон '+num;
+      return {card:x,previous:i<at,type:type,label:label};
+    }).filter(function(row){return slugOf(row.card)!==slug;});
+  }
+  function seasonRail(root,c,bar,activity){
+    var slug=slugOf(c);
+    if(!slug||c.has_franchise===false||bar.data('hua-rail'))return;
+    bar.data('hua-rail',true);
+    request({action:'franchise',page:1,filter:{},slug:slug}).then(function(data){
+      if(!document.body.contains(bar[0])||root.find('.hua-seasons').length)return;
+      var links=relatedReleases(c,data);
+      if(!links.length)return;
+      if(!document.getElementById('hua-season-style')){
+        $('<style id="hua-season-style"></style>').text([
+          '.hua-seasons{display:flex;overflow-x:auto;max-width:100%;padding:.25em;margin:.35em 0 .6em;scrollbar-width:none}',
+          '.hua-seasons::-webkit-scrollbar{display:none}',
+          '.hua-season{display:flex;align-items:center;flex:0 0 auto;margin-right:.55em;max-width:16em;min-width:10em;overflow:hidden;border-radius:.65em;background:rgba(15,20,30,.84);color:#fff;box-shadow:inset 0 0 0 1px #ffffff36}',
+          '.hua-season img{width:3.1em;height:4.45em;object-fit:cover;flex:none}',
+          '.hua-season div{min-width:0;padding:0 .85em}.hua-season b{font-size:.91em}',
+          '.hua-season small,.hua-season b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+          '.hua-season small{font-size:.77em;opacity:.8;margin-bottom:.32em}',
+          '.hua-season.focus,.hua-season:focus{background:var(--sk-a,#fff);color:#111;box-shadow:0 0 0 .16em #fff}'
+        ].join('')).appendTo('head');
+      }
+      var rail=$('<div class="hua-seasons" role="group" aria-label="Сезони, фільми та спецвипуски"></div>');
+      var nearest;
+      links.forEach(function(row){
+        var x=row.card,last=0;
+        rememberPreview(x);
+        var tile=$('<div class="hua-season selector" role="button"></div>').attr('aria-label',row.type+' · '+x.title).appendTo(rail);
+        if(!nearest||row.previous)nearest=tile[0];
+        if(/^https:\/\//i.test(x.poster))$('<img alt="" loading="lazy">').attr('src',x.poster).appendTo(tile);
+        var info=$('<div></div>').appendTo(tile);
+        var when=x.year|| (x.status==='Planned'?'Анонс':'');
+        $('<small></small>').text((row.previous?'‹ ':'')+row.type+(when?' · '+when:'')+(row.previous?'':' ›')).appendTo(info);
+        $('<b></b>').text(row.label).appendTo(info);
+        tile.on('hover:focus focus',function(){
+          var r=rail[0].getBoundingClientRect(),b=this.getBoundingClientRect();
+          if(b.left<r.left)rail[0].scrollLeft+=b.left-r.left-4;
+          else if(b.right>r.right)rail[0].scrollLeft+=b.right-r.right+4;
+        }).on('hover:enter click',function(){
+          if(Date.now()-last<350)return;
+          last=Date.now();
+          L.Activity.push({component:'full',source:source,method:x.method,id:x.id,slug:x.slug,card:x,url:''});
+        });
+      });
+      var details=root.find('.full-start-new__details,.full-start__details').first();
+      if(details.length)rail.insertAfter(details);else rail.insertBefore(bar);
+      if(nearest)rail[0].scrollLeft=Math.max(0,nearest.offsetLeft-rail[0].offsetLeft-rail[0].clientWidth/3);
+      var active=L.Activity.active&&L.Activity.active();
+      if((!active||active.activity===activity)&&L.Controller.collectionAppend&&L.Controller.enabled().name==='full_start'){
+        L.Controller.collectionAppend(rail.children());
+      }
+    }).catch(function(){ /* A missing franchise must not block the title. */ });
+  }
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
     var provider={main:function(p,ok,fail){return feed(p,ok,fail,true);},category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
@@ -500,6 +554,7 @@
       if(e.type!=='complite'||!c||c.source!==source||!e.object||!e.object.activity)return;
       var root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
       if(!bar.length||bar.find('.hua-actions').length)return;
+      seasonRail(root,c,bar,e.object.activity);
       var btn=$('<div class="full-start__button selector hua-actions">'+icon+'<span>Hikka</span></div>').appendTo(bar),last=0;
       btn.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();actions(c,btn,root);}});
     });
@@ -523,6 +578,6 @@
     }
     return latest?{name:c.name,slug:a.slug,provider:'Hikka UA',last_episode_to_air:latest}:null;
   }
-  window.HikkaUA={version:'1.1',release:release,manageChannels:manageChannels,open:function(){open('ongoing');}};
+  window.HikkaUA={version:'1.1',release:release,manageChannels:manageChannels,open:function(){L.Activity.push({component:'main',source:source,url:'',title:'Hikka UA',page:1});}};
   if(window.appready)init();else L.Listener.follow('app',function(e){if(e.type==='ready')init();});
 })(window.Lampa);
