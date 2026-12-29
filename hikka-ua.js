@@ -116,7 +116,7 @@
       method:film?'movie':'tv',media_type:film?'movie':'tv',original_language:'ja',origin_country:[],
       year:a.year,release_year:String(a.year||''),vote_average:Number(a.score||a.native_score||0),
       poster:a.image,img:a.image,background_image:a.background_image||a.cover||a.image,
-      hua_media:a.media_type,has_franchise:a.has_franchise,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
+      hua_media:a.media_type,hua_native:str(a.title_native),has_franchise:a.has_franchise,overview:str(a.synopsis_ua||a.synopsis_en),runtime:+a.duration||0,
       genres:rows(a.genres).map(function(g){return {id:g.slug,name:str(g.name_ua||g.name_en)};}),
       status:({finished:'Ended',ongoing:'Returning Series',announced:'Planned',discontinued:'Canceled'})[a.status]||a.status};
     if(a.translated_ua)c.quality='UA';
@@ -359,6 +359,8 @@
       if(!merged.title_en&&!merged.title_ja)merged.title_en=original.original_name||original.original_title;
       if(!merged.media_type)merged.media_type=original.media_type||original.method;
       if(!merged.image)merged.image=original.poster||original.img;
+      if(!merged.background_image&&!merged.cover&&original.background_image&&original.background_image!==original.poster)
+        merged.background_image=original.background_image;
       if(!merged.mal_id)merged.mal_id=original.mal_id;
       if(!merged.year)merged.year=original.year;
       if(!merged.episodes_total)merged.episodes_total=original.number_of_episodes;
@@ -508,7 +510,43 @@
     }).filter(function(row){return slugOf(row.card)!==slug;});
   }
   var releaseController;
-  function appendReleaseRow(full,rail,nearest){
+  // Follow this card's UA Local grid, including late searches and changes of scale.
+  // When there is no grid, CSS uses the same breakpoints and 16:9 previews.
+  function followTileSize(start,rail){
+    var tile,resize,changes;
+    function measure(){
+      var rect=tile&&tile.getBoundingClientRect();
+      if(rect&&rect.width&&rect.height){
+        rail.style.setProperty('--hua-w',rect.width+'px');
+        rail.style.setProperty('--hua-h',rect.height+'px');
+        rail.style.fontSize=window.getComputedStyle(tile).fontSize;
+      }else{
+        rail.style.removeProperty('--hua-w');
+        rail.style.removeProperty('--hua-h');
+        rail.style.removeProperty('font-size');
+      }
+    }
+    function find(){
+      var next=start.querySelector('.ual-grid .ual-tile');
+      if(next===tile)return;
+      if(resize)resize.disconnect();
+      tile=next;
+      if(tile&&resize)resize.observe(tile);
+      measure();
+    }
+    if(window.ResizeObserver)resize=new ResizeObserver(measure);
+    if(window.MutationObserver){
+      changes=new MutationObserver(find);
+      changes.observe(start,{childList:true,subtree:true});
+    }
+    find();
+    return function(){
+      if(changes)changes.disconnect();
+      if(resize)resize.disconnect();
+    };
+  }
+  function appendReleaseRow(full,rail,nearest,start){
+    var stopSizing;
     var C=L.Controller,last=nearest;
     var section=$('<div class="hua-releases"><div class="hua-releases__title">Сезони та інші релізи</div></div>').append(rail);
     function shift(dir){
@@ -520,6 +558,7 @@
       render:function(js){return js?section[0]:section;},
       destroy:function(){
         if(releaseController===row){C.add('hua_releases',{});releaseController=null;}
+        if(stopSizing)stopSizing();
         section.remove();
       },
       toggle:function(){
@@ -541,6 +580,7 @@
       if(full.rows&&full.items.length<full.rows.length)return;
       if(full.unuse&&pending)full.unuse(pending);
       if(full.items.indexOf(row)!==-1)return;
+      if(start)stopSizing=followTileSize(start,rail[0]);
       full.scroll.append(section[0]);
       full.items.push(row);
       rail[0].scrollLeft=Math.max(0,nearest.offsetLeft-rail[0].offsetLeft-rail[0].clientWidth/3);
@@ -559,14 +599,18 @@
       if(!document.getElementById('hua-season-style')){
         $('<style id="hua-season-style"></style>').text([
           '.hua-releases{padding:0 1.5em 2em}.hua-releases__title{font-size:1.3em;font-weight:600;margin:0 0 .6em .2em}',
-          '.hua-seasons{display:flex;overflow-x:auto;max-width:100%;padding:.25em;margin:.35em 0 .6em;scrollbar-width:none}',
+          '.hua-seasons{display:grid;grid-auto-flow:column;grid-auto-columns:var(--hua-w,calc((100% - 3.44em)/5));grid-column-gap:.86em;overflow-x:auto;max-width:100%;padding:.25em .47em;margin:.35em 0 .6em;scrollbar-width:none}',
+          '@media(max-width:950px){.hua-seasons{grid-auto-columns:var(--hua-w,calc((100% - 2.58em)/4))}}',
+          '@media(max-width:720px),(orientation:portrait){.hua-seasons{grid-auto-columns:var(--hua-w,calc((100% - .86em)/2))}}',
           '.hua-seasons::-webkit-scrollbar{display:none}',
-          '.hua-season{display:flex;align-items:center;flex:0 0 auto;margin-right:.55em;max-width:16em;min-width:10em;overflow:hidden;border-radius:.65em;background:rgba(15,20,30,.84);color:#fff;box-shadow:inset 0 0 0 1px #ffffff36}',
-          '.hua-season img{width:3.1em;height:4.45em;object-fit:cover;flex:none}',
-          '.hua-season div{min-width:0;padding:0 .85em}.hua-season b{font-size:.91em}',
+          '.hua-season{display:block;min-width:0;height:var(--hua-h,auto);overflow:hidden;border-radius:.8em;box-sizing:border-box;color:#fff;cursor:pointer}',
+          '.hua-season__view{position:relative;padding-top:56.25%;overflow:hidden;border-radius:.8em;background:linear-gradient(135deg,#315963,#172234)}',
+          '.hua-season img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}',
+          '.hua-season__view span{position:absolute;top:.52em;left:.55em;background:#0a1326d9;color:#fff;font-weight:600;padding:.19em .5em;border-radius:.55em;font-size:.95em}',
           '.hua-season small,.hua-season b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-          '.hua-season small{font-size:.77em;opacity:.8;margin-bottom:.32em}',
-          '.hua-season.focus,.hua-season:focus{background:var(--sk-a,#fff);color:#111;box-shadow:0 0 0 .16em #fff}'
+          '.hua-season b{font-size:1em;margin:.62em .16em .56em;font-weight:600}',
+          '.hua-season small{font-size:.85em;margin:0 .2em .55em;padding-top:.62em;border-top:.29em solid #ffffff35;color:#d5dce5}',
+          '.hua-season.focus,.hua-season:focus{outline:0;background:#ffffff12;box-shadow:0 0 0 .16em var(--sk-a,#fff)}'
         ].join('')).appendTo('head');
       }
       var rail=$('<div class="hua-seasons" role="group" aria-label="Сезони, фільми та спецвипуски"></div>');
@@ -576,11 +620,16 @@
         rememberPreview(x);
         var tile=$('<div class="hua-season selector" role="button"></div>').attr('aria-label',row.type+' · '+x.title).appendTo(rail);
         if(!nearest||row.previous)nearest=tile[0];
-        if(/^https:\/\//i.test(x.poster))$('<img alt="" loading="lazy">').attr('src',x.poster).appendTo(tile);
-        var info=$('<div></div>').appendTo(tile);
+        var view=$('<div class="hua-season__view"></div>').appendTo(tile);
+        var picture=x.background_image||x.poster;
+        if(/^https:\/\//i.test(picture))$('<img alt="" loading="lazy" decoding="async">').on('error',function(){
+          if(this.getAttribute('src')!==x.poster&&/^https:\/\//i.test(x.poster))this.src=x.poster;
+          else this.remove();
+        }).attr('src',picture).appendTo(view);
+        $('<span></span>').text(row.type).appendTo(view);
+        $('<b></b>').text(row.label).appendTo(tile);
         var when=x.year|| (x.status==='Planned'?'Анонс':'');
-        $('<small></small>').text((row.previous?'‹ ':'')+row.type+(when?' · '+when:'')+(row.previous?'':' ›')).appendTo(info);
-        $('<b></b>').text(row.label).appendTo(info);
+        $('<small></small>').text((row.previous?'‹ Попередній':'Наступний ›')+(when?' · '+when:'')).appendTo(tile);
         tile.on('hover:focus focus',function(){
           var r=rail[0].getBoundingClientRect(),b=this.getBoundingClientRect();
           if(b.left<r.left)rail[0].scrollLeft+=b.left-r.left-4;
@@ -591,11 +640,11 @@
           L.Activity.push({component:'full',source:source,method:x.method,id:x.id,slug:x.slug,card:x,url:''});
         });
       });
+      var start=bar.closest('.full-start-new,.full-start');
       if(full&&Array.isArray(full.items)&&full.scroll&&full.scroll.append&&full.emit&&full.use){
-        return appendReleaseRow(full,rail,nearest);
+        return appendReleaseRow(full,rail,nearest,start[0]);
       }
       // Older layouts have a single scrollable detail container.
-      var start=bar.closest('.full-start-new,.full-start');
       (start.length?start:root).append(rail);
       if(nearest)rail[0].scrollLeft=Math.max(0,nearest.offsetLeft-rail[0].offsetLeft-rail[0].clientWidth/3);
       var active=L.Activity.active&&L.Activity.active();
@@ -604,9 +653,72 @@
       }
     }).catch(function(){ /* A missing franchise must not block the title. */ });
   }
+  // Identity is used only to fetch artwork. Never replace the Hikka card or its season.
+  var artCache=new Map(),artPending=new Map();
+  function artId(c){
+    var explicit=Number(c.tmdb_id||c.themoviedb_id);
+    if(Number.isSafeInteger(explicit)&&explicit>0)return explicit;
+    if(c.method==='movie'||!c.mal_id)return 0;
+    var mal=+c.mal_id,known={52299:127532,58567:127532,52211:204832,55813:204832,
+      54492:220542,58514:220542,61987:220542,34572:73223,61967:73223};
+    if(known[mal])return known[mal];
+    var plans=S.get('ua_verified_seasons_v1',[]);
+    var hits=Array.isArray(plans)?plans.filter(function(p){
+      return p&&Number.isSafeInteger(p.tm)&&p.tm>0&&Array.isArray(p.mal)&&p.mal.indexOf(mal)>=0;
+    }):[];
+    return hits.length===1?hits[0].tm:0;
+  }
+  function getBackdrop(c,done){
+    var tm=L.Api.sources.tmdb;
+    if(!tm||!tm.get||!c||c.source!==source||c.adult)return done('');
+    var id=artId(c),type=c.method==='movie'?'movie':'tv',year=+c.year;
+    var name=str(c.hua_native||c.original_title||c.title);
+    if(!id&&(!year||name.length<2||!slugOf(c)||!['movie','tv','ona'].includes(c.hua_media)))return done('');
+    var key=type+'/'+(id||slugOf(c)),hit=artCache.get(key);
+    if(hit&&hit.until>Date.now())return done(hit.path);
+    if(artPending.has(key))return artPending.get(key).push(done);
+    var callbacks=[done],timer=setTimeout(function(){finish();},6500);
+    artPending.set(key,callbacks);
+    function finish(data){
+      if(artPending.get(key)!==callbacks)return;
+      clearTimeout(timer);
+      artPending.delete(key);
+      var result;
+      if(id)result=data&&+data.id===id&&data;
+      else{
+        // A translated or partial title alone is insufficient for a match.
+        var matches=rows(data&&data.results).filter(function(x){
+          return !x.adult&&x.original_language==='ja'&&Array.isArray(x.genre_ids)&&x.genre_ids.indexOf(16)>=0&&
+            Number(String(x.release_date||x.first_air_date||'').slice(0,4))===year&&
+            str(x.original_title||x.original_name).toLowerCase()===name.toLowerCase();
+        });
+        if(matches.length===1)result=matches[0];
+      }
+      var path=result&&!result.adult&&result.backdrop_path;
+      if(!/^\/[\w-]+\.(jpg|png|webp)$/i.test(path||''))path='';
+      if(artCache.size>=80)artCache.delete(artCache.keys().next().value);
+      artCache.set(key,{path:path,until:Date.now()+(path?3600000:120000)});
+      callbacks.forEach(function(cb){cb(path);});
+    }
+    try{tm.get(id?key:'search/'+type,id?{}:{query:encodeURIComponent(name)},finish,function(){finish();});}
+    catch(ignore){finish();}
+  }
+  function nativeBackdrop(root,c){
+    var img=root.find('img.full-start__background')[0];
+    if(!img||c.backdrop_path||!L.TMDB||!L.TMDB.image)return;
+    var old=img.src;
+    getBackdrop(c,function(path){
+      if(!path||!document.body.contains(img)||img.src!==old)return;
+      var next=L.TMDB.image('t/p/w1280'+path);
+      if(!next||next===old)return;
+      var error=img.onerror;
+      img.onerror=function(){img.onerror=error;img.src=old;};
+      img.src=next;
+    });
+  }
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
-    var provider={main:function(p,ok,fail){return feed(p,ok,fail,true);},category:feed,list:list,full:full,seasons:seasons,search:search,discovery:discovery,
+    var provider={main:function(p,ok,fail){return feed(p,ok,fail,true);},category:feed,list:list,full:full,seasons:seasons,getBackdrop:getBackdrop,search:search,discovery:discovery,
       clear:function(){cancelFull();},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
     L.Api.sources[source]=provider;
     registerChannels();
@@ -643,9 +755,10 @@
     });
     L.Listener.follow('full',function(e){
       var c=e.data&&e.data.movie;
-      if(e.type!=='complite'||!c||c.source!==source||!e.object||!e.object.activity)return;
+      if(!/^(complite|complete)$/.test(e.type)||!c||c.source!==source||!e.object||!e.object.activity)return;
       var root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
       if(!bar.length||bar.find('.hua-actions').length)return;
+      nativeBackdrop(root,c);
       seasonRail(root,c,bar,e.object.activity,e.link||e.object.activity.component);
       var btn=$('<div class="full-start__button selector hua-actions">'+icon+'<span>Hikka</span></div>').appendTo(bar),last=0;
       btn.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();actions(c,btn,root);}});

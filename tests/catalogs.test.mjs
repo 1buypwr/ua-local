@@ -233,3 +233,46 @@ for(const result of ['empty','wide','error','gallery','poster']){
   }
 }
 console.log('OK KB list, TMDB merge, image fallback and bounded retries');
+
+// Artwork lookups must be strict, shared between the banner and full view, and
+// must not rewrite IDs that Sync uses for the actual Hikka release.
+{
+  storage.clear();
+  const env=start(['kb','hikka-ua']);
+  const kb=env.sources.kbua_channels,hua=env.sources.hikka_ua;
+  const card={source:'kbua_channels',id:'kb_301',kinobaza_id:301,slug:'example'};
+  let path;
+  kb.getBackdrop(card,x=>path=x);
+  env.reply({...detail,id:302,backdrop_tmdb:'/wrong.jpg'});
+  assert.equal(path,'');
+  kb.getBackdrop({...card,slug:'right'},x=>path=x);
+  env.reply({...detail,slug:'right',backdrop_tmdb:'/wide.jpg'});
+  assert.equal(path,'/wide.jpg');
+  const requests=[],frames=[];
+  env.sources.tmdb.get=(url,params,ok,error)=>requests.push({url,params,ok,error});
+  kb.getBackdrop({...card,slug:'no-frame'},x=>path=x);
+  env.reply({...detail,slug:'no-frame'});
+  assert.equal(requests[0].url,'tv/45');
+  requests.shift().ok({id:45,backdrop_path:'/tmdb.jpg'});
+  assert.equal(path,'/tmdb.jpg');
+  const anime=Object.freeze({source:'hikka_ua',id:'hua_solo2',slug:'solo2',method:'tv',mal_id:58567});
+  hua.getBackdrop(anime,p=>frames.push(p));
+  hua.getBackdrop(anime,p=>frames.push(p));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].url,'tv/127532');
+  requests.shift().ok({id:127532,backdrop_path:'/solo.jpg'});
+  hua.getBackdrop(anime,p=>frames.push(p));
+  assert.deepEqual(frames,Array(3).fill('/solo.jpg'));
+  assert.equal(requests.length,0);
+  const match={genre_ids:[16],original_language:'ja',first_air_date:'2025-03-01',original_name:'作品',backdrop_path:'/art.jpg'};
+  for(const [slug,results,expected] of [
+    ['exact',[match],'/art.jpg'],['ambiguous',[match,match],''],['wrong',[{...match,original_name:'作品 2'}],''],
+    ['year',[{...match,first_air_date:'2024-03-01'}],''],['missing',[],'']
+  ]){
+    hua.getBackdrop({...anime,id:'hua_'+slug,slug,mal_id:999999,hua_media:'tv',hua_native:'作品',year:2025},p=>path=p);
+    assert.equal(requests[0].url,'search/tv');
+    requests.shift().ok({results});
+    assert.equal(path,expected);
+  }
+}
+console.log('OK Hikka and KB art uses verified identities, rejects ambiguous matches and shares requests');

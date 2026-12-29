@@ -499,11 +499,31 @@
                     page:1, query:encodeURIComponent(decode(p.query || ''))});
             }};
     }
+    // The home feed has no wide art. Resolve only the visible slide, sharing
+    // the normal details cache and any in-flight request for this exact record.
+    function getBackdrop(c, done) {
+        var item=restoreCard(c);
+        if (!item.kinobaza_id || !/^[\w-]+$/.test(item.slug || '') || child()) return done('');
+        get('/'+item.slug,function(d) {
+            if (!d || +d.id!==+item.kinobaza_id) return done('');
+            var path=artwork({},d).backdrop_path, id=+d.themoviedb_id;
+            if (path || !tmdb.get || !(id>0) || !/^[12]$/.test(d.type_tmdb)) return done(path);
+            var key=(+d.type_tmdb===2?'tv/':'movie/')+id;
+            var hit=cache[key];
+            if (hit && hit.until>Date.now()) return done(hit.data);
+            tmdb.get(key,{},function (data) {
+                var frame=data && +data.id===id && !data.adult && data.backdrop_path;
+                if (!frame) return done('');
+                remember(key,frame);
+                done(frame);
+            },function () { done(''); });
+        });
+    }
     function source() {
         var genres = ['Бойовик','Пригоди','Фентезі','Жахи','Трилер','Комедія','Драма','Біографія',
             'Історичний','Кримінальний','Мелодрама','Мультфільм','Сімейний'];
         return {main:feed.bind(null, 'main'), category:feed.bind(null, 'category'),
-            list:list, full:full, seasons:seasons, clear:clear, search:search, discovery:discovery,
+            list:list, full:full, seasons:seasons, getBackdrop:getBackdrop, clear:clear, search:search, discovery:discovery,
             person:tmdb.person, collections:tmdb.collections,
             menu:function (p, done) {
                 done(genres.map(function (title, i) { return {title:title, id:i+1}; }));

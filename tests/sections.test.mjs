@@ -149,3 +149,43 @@ console.log('OK home filters, slider wrapping, Hikka releases, internal and exte
   broken.onerror();assert.equal(flags.size,0);
 }
 console.log('OK Skin TV artwork, native request reuse, portrait sizing and failure handling');
+
+{
+  let tile=null,changed,resized,observed;
+  const style={setProperty(k,v){this[k]=v;},removeProperty(k){delete this[k];}};
+  hua.window={getComputedStyle:()=>({fontSize:'20px'})};
+  hua.window.MutationObserver=hua.MutationObserver=class {
+    constructor(fn){changed=fn;} observe(){} disconnect(){changed=null;}
+  };
+  hua.window.ResizeObserver=hua.ResizeObserver=class {
+    constructor(fn){resized=fn;} observe(n){observed=n;} disconnect(){observed=null;}
+  };
+  const stop=hua.followTileSize({querySelector:()=>tile},{style});
+  tile={getBoundingClientRect:()=>({width:236,height:208})};
+  changed();assert.equal(observed,tile);assert.equal(style['--hua-w'],'236px');
+  tile.getBoundingClientRect=()=>({width:340,height:308});
+  resized();assert.equal(style['--hua-h'],'308px');
+  tile=null;changed();assert.equal(style['--hua-w'],undefined);
+  stop();assert.equal(changed,null);assert.equal(observed,null);
+}
+console.log('OK Hikka release tiles follow late, resized and removed episode grids');
+
+// A slow banner lookup must not paint over the next title. Failed TMDB images
+// keep the original poster until a replacement actually loads.
+{
+  const timers=[],requests=[],images=[];
+  const art={config:{enabled:true,light:true},w:{innerWidth:1280},restricted:()=>false,alive:()=>true,
+    L:{Api:{sources:{kbua_channels:{getBackdrop(c,done){requests.push(done);}}}},TMDB:{image:p=>'https://img.test/'+p}},
+    setTimeout:fn=>timers.push(fn),el:(tag,cls,txt,parent)=>{const i={};images.push(i);if(parent)parent.appendChild(i);return i;},
+    remove:i=>i.removed=true};
+  vm.runInNewContext(part('skin','function safeImage(','function image(box'),art);
+  const box={appendChild(i){this.shown=i;}},c={kinobaza_id:301,poster_path:'/original.jpg'};
+  art.catalogFrame(box,c,'hero');timers.shift()();
+  const second=art.catalogFrame(box,{...c,kinobaza_id:302},'hero');timers.shift()();
+  requests.shift()('/stale.jpg');assert.equal(images.length,2);
+  requests.shift()('/current.jpg');assert.equal(box.shown,second);
+  images.at(-1).onerror();assert.equal(box.shown,second);assert.ok(!second.removed);
+  art.catalogFrame(box,c,'hero');timers.shift()();requests.shift()('/next.jpg');
+  images.at(-1).onload();assert.match(box.shown.src,/next.jpg$/);
+}
+console.log('OK late artwork, failed image and banner rotation');
