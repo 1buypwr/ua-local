@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
-VERSION = "2.3.0"
+VERSION = "2.3.1"
 CLIENT_VERSION = "2.3"
 print(f"UA Local HAOS {VERSION}: starting", flush=True)
 options = Path('/data/options.json')
@@ -31,6 +31,9 @@ except (OSError, ValueError) as exc:
     print(f"UA Local: options.json ({type(exc).__name__}), using same-host defaults")
 
 
+haos_catalog = Path(__file__).with_name('uakino.js').read_text(encoding='utf-8')
+
+
 def prepare_plugin(source, auto_voices):
     """Keep the bundled release intact. Adapt only the HAOS response."""
     def patch(old, new):
@@ -42,7 +45,33 @@ def prepare_plugin(source, auto_voices):
     patch(f'/* ua-local_v{CLIENT_VERSION} {CLIENT_VERSION} | Lampa NextGen | GitHub Pages */',
           f'/* UA Local HAOS {VERSION} | Lampa NextGen */')
     patch('// GitHub Pages serves only this script. Network requests run on the Lampa device.',
-          '// In auto mode, use the server that served this script.')
+          haos_catalog + '  // In auto mode, use the server that served this script.')
+    patch('      var key=enc(q);',
+          '      if(d && d.search)return d.search.call(src,q,fetchText,doc);\n      var key=enc(q);')
+    patch('var titles=[query.title,query.original].filter(Boolean);',
+          'var titles=[query.title,query.original].filter(Boolean);\n'
+          '      if(d && d.search && query.serial)titles=titles.map(uaTerm);')
+    patch('if(orig&&orig.length<140)p.original=orig;',
+          'if(orig&&orig.length<140)p.original=p.uaBest?uaBestOriginal(orig,p.season):orig;')
+    patch('var original=originalMatch(p);',
+          'var original=originalMatch(p)||(p.uaBest&&uaBestRelease(p,movie));')
+    patch('        var same=groups.filter(function(g){return g.season===season&&g.voice===voice;});',
+          '        if(p.uaBest)voice=uaBestVoice(voice);\n'
+          '        var same=groups.filter(function(g){return g.season===season&&g.voice===voice;});')
+    patch('/^(uaserials|eneyida|vezha|ufme)$/.test(x.id)',
+          '/^(uaserials|eneyida|vezha|ufme|uakino_best)$/.test(x.id)')
+    patch('UASerials, Eneyida, KinoVezha, UAFilm,',
+          'UASerials, Eneyida, KinoVezha, UAFilm, UAKino.best,')
+    # One search and at most two pairs of (detail page, playlist) in the TV queue.
+    patch("var limit=src.id==='animeon'?10:src.id==='mikai'?6:4;",
+          "var limit=src.id==='uakino_best'?5:src.id==='animeon'?10:src.id==='mikai'?6:4;")
+    patch('          (pages||[]).forEach(function(p){\n            // AnimeUA',
+          "          if(src.id==='uakino_best'&&light)pages=uaBestQuick(pages,q,identity);\n"
+          '          (pages||[]).forEach(function(p){\n            // AnimeUA')
+    # Pair the public page and its AJAX request in one ephemeral, anonymous session.
+    patch('      // Some TV bridges drop both callbacks.',
+          '      if(relay&&url.indexOf("https://uakino.best/")===0)target+="&guest=__HAOS_GUEST__";\n'
+          '      // Some TV bridges drop both callbacks.')
     patch("""if(base==='auto'){
         if(location.protocol!=='http:'||!location.hostname)return done();
         base='http://'+location.hostname+':8787';
@@ -119,7 +148,7 @@ def check_best():
                 if b'cf-chl-' in data or b'challenge-platform' in data:
                     result += ' · перевірка браузера'
                 elif path != '/':
-                    result += ' · картки знайдено' if b'movie-title' in data or b'full-movie-title' in data else ' · картки не підтверджені'
+                    result += ' · картки знайдено' if b'class="movie-title"' in data else ' · картки не підтверджені'
         except HTTPError as e:
             result = 'HTTP ' + str(e.code)
             if e.headers.get('cf-mitigated') == 'challenge':
@@ -199,6 +228,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, check_best())
         if p.path == '/ua-local.js':
             script = plugin.replace('__HAOS_SOURCE__', json.dumps(base + '/source'))
+            script = script.replace('__HAOS_GUEST__', secrets.token_hex(16))
             return self.reply(200, script, 'application/javascript')
         if p.path != '/source':
             return self.reply(404, 'Not found')

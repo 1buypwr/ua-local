@@ -9,10 +9,12 @@
 
 Для аніме ввімкніть **Розширений автопошук** та потрібні джерела. KinoStrain завантажує окремі сезони, Mikai враховує ідентифікатори релізів, а AnimeON перевіряється на другому етапі. Для решти озвучок виберіть **Усі джерела**. Залежно від доступності каталогів перелік може змінюватися.
 
-## UA Local HAOS 2.3.0
+## UA Local HAOS 2.3.1
 
 - [Додати репозиторій у магазин Home Assistant](https://my.home-assistant.io/redirect/supervisor_store/?repository_url=https%3A%2F%2Fgithub.com%2F1buypwr%2Fua-local) · `https://github.com/1buypwr/ua-local`
-- [Завантажити ZIP](https://raw.githubusercontent.com/1buypwr/ua-local/main/UA-Local-HAOS-2.3.0.zip) · [Інструкція для нової інсталяції та оновлення з 1.9.2](ua_local/DOCS.md)
+- [Завантажити ZIP](https://raw.githubusercontent.com/1buypwr/ua-local/main/UA-Local-HAOS-2.3.1.zip) · [Інструкція для нової інсталяції та оновлення з 1.9.2](ua_local/DOCS.md)
+
+Локальний скрипт підтримує UAKino.best через розширений автопошук та **Усі джерела**. Якщо ви встановили застосунок із репозиторію, перевірте оновлення в магазині Home Assistant і натисніть **Оновити**.
 
 Для оновлення наявної локальної інсталяції замініть файли в `/addons/ua_local/` із ZIP. Якщо переходите на версію з магазину, спочатку зупиніть локальну. У Lampa залиште лише одне посилання на UA Local. Для HAOS використовуйте `http://<IP-HAOS>:8787/ua-local.js` та режим `auto`.
 

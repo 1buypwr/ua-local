@@ -13,7 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / 'ua_local'
-FILES = ('config.yaml', 'Dockerfile', 'server.py', 'ua-local.js', 'README.md',
+FILES = ('config.yaml', 'Dockerfile', 'server.py', 'ua-local.js', 'uakino.js', 'README.md',
          'DOCS.md', 'CHANGELOG.md', 'translations/uk.yaml')
 
 

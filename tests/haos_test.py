@@ -68,6 +68,9 @@ class HAOSTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(text.startswith('UA Local працює.'))
         self.assertIn('http://ha.local:19787/ua-local.js', text)
+        self.assertIn(f'HAOS {server.VERSION}', text)
+        self.assertNotIn('/check/uakino', text)
+        self.assertNotIn('UAKino.best', text)
         self.assertEqual(headers['Access-Control-Allow-Origin'], 'http://ha.local:8090')
         self.assertEqual(json.loads(self.call('/health')[2])['version'], server.VERSION)
         self.assertEqual(self.call('/', host='ha.local:99999')[0], 400)
@@ -105,10 +108,13 @@ class HAOSTest(unittest.TestCase):
             self.assertEqual(headers.get_content_type(), 'application/javascript')
             self.assertEqual(headers['Cache-Control'], 'no-store')
             self.assertNotIn('__HAOS_SOURCE__', js)
+            self.assertNotIn('__HAOS_GUEST__', js)
+            self.assertIn('uakino_best', js)
             result = subprocess.run(['node', '-e', JS, str(int(auto))], input=js,
                                     text=True, check=True, capture_output=True, timeout=10)
             sites = json.loads(result.stdout)
-            self.assertEqual(len(set(sites)), 21)
+            self.assertIn('https://uakino.best', sites)
+            self.assertEqual(len(set(sites)), 22)
             for url in sites:
                 server.checked(url)
 
@@ -117,7 +123,7 @@ JS = r"""
 const vm = require('node:vm'), assert = require('node:assert/strict');
 const auto = !!Number(process.argv[1]);
 const js = require('node:fs').readFileSync(0, 'utf8')
-  .replace('try{settings();}', 'window.test={request, autoVoices, sites:UAKinoLib.SOURCES.map(s=>s.host)};try{settings();}');
+  .replace('try{settings();}', 'window.test={request, autoVoices, uaBestOriginal, uaBestRelease, uaBestVoice, uaBestQuick, best:UAKinoLib.SOURCES.find(s=>s.id==="uakino_best"), sites:UAKinoLib.SOURCES.map(s=>s.host)};try{settings();}');
 async function run(mode, pref) {
   const params = [], calls = [], probe = [];
   const ctx = {URL, setTimeout, clearTimeout, console, location:{protocol:'https:',hostname:'lampa.local'},
@@ -146,7 +152,46 @@ async function run(mode, pref) {
     assert.equal(target.searchParams.get('url'),url);
     assert.equal(target.searchParams.get('xhr'),'1');
   }
+  assert.equal(new URL(calls[0]).searchParams.has('guest'),false);
+  assert.equal(params.filter(k=>k==='ual_src_uakino_best').length,1);
+  const best=ctx.test.best;
+  await ctx.test.request(best.host+'/search/Avatar/',{});
+  await ctx.test.request(best.host+'/engine/ajax/playlists.php',{xhr:true});
+  const guest=new URL(calls[1]).searchParams.get('guest');
+  if (mode==='direct') assert.equal(guest,null);
+  else assert.match(guest,/^[0-9a-f]{32}$/);
+  assert.equal(new URL(calls[2]).searchParams.get('guest'),guest);
   assert.deepEqual(probe,mode.startsWith('http')?[mode+'/']:[]);
+  if (mode==='auto') {
+    const card=(href,season)=>({querySelector(sel){
+      if (sel==='a.movie-title[href]') return {getAttribute:()=>href,textContent:'Test'};
+      const label={'.full-season':season,'a[href*="/find/year/"]':'2025','.full-quality':'1080p'}[sel];
+      return label?{textContent:label}:null;
+    }});
+    const doc=()=>({querySelectorAll(sel){
+      assert.equal(sel,'#dle-content .movie-item.short-item');
+      return [card('/news/22-test.html'),card('https://other.invalid/filmy/22-test.html'),
+        card('/filmy/genre-action/123-test.html'),
+        card('https://uakino.best/animeukr/anime-series/234-example.html','2 сезон / 1-12 серія')];
+    }});
+    const rows=await best.adapter.search.call(best,'Test Film',async u=>{
+      assert.equal(u,best.host+'/search/Test%20Film/');return '';
+    },doc);
+    assert.equal(rows.length,2);
+    assert.equal(rows[0].type,'film');
+    assert.equal(rows[1].season,2);
+    assert.equal(rows[1].year,2025);
+    assert.equal(ctx.test.uaBestOriginal('Solo Levelіng 2 season',2),'Solo Leveling');
+    assert.equal(ctx.test.uaBestOriginal('Wednesday 2 season',2),'Wednesday');
+    assert.equal(ctx.test.uaBestRelease({season:2,original:'Solo Leveling'},{id:127532}),true);
+    assert.equal(ctx.test.uaBestRelease({season:2,original:'Another Anime'},{id:127532}),false);
+    assert.equal(ctx.test.uaBestVoice('Le-Doyen (1-8) · Le-Doyen'),'Le-Doyen');
+    assert.equal(ctx.test.uaBestVoice('Audio · Le-Doyen'),'Audio · Le-Doyen');
+    const list=[{season:3},{season:1},{season:2}];
+    assert.deepEqual(Array.from(ctx.test.uaBestQuick(list,{serial:true},()=>1),p=>p.season),[1,2]);
+    assert.deepEqual(Array.from(ctx.test.uaBestQuick(list,{serial:true,hikkaSeason:2},()=>1),p=>p.season),[2]);
+    assert.equal(ctx.test.uaBestQuick(list,{serial:true},()=>-1).length,0);
+  }
   return ctx.test.sites;
 }
 Promise.all([run('auto',true),run('direct',true),run('http://manual.local:9898',false)])
