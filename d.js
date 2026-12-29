@@ -401,6 +401,64 @@
         var button=L.Menu.addButton(icon,NAME,open);
         if (button && button.attr) button.attr('data-action',ID);
     }
+    var pref='dorama_ua_layout_home';
+    function layout() {
+        var stored=S.get(pref, {}) || {};
+        var all=Object.keys(groups), order=[];
+        var initial=['audio','hot','soon'];
+        (Array.isArray(stored.order) ? stored.order : initial).concat(all).forEach(function (key) {
+            if (all.indexOf(key)>=0 && order.indexOf(key)<0) order.push(key);
+        });
+        var visible=Array.isArray(stored.visible) ? stored.visible : initial;
+        return {order:order,visible:order.filter(function (k) { return visible.indexOf(k)>=0; })};
+    }
+    function manage(title) {
+        L.SettingsApi.addParam({component:ID,param:{name:pref+'_edit',type:'button'},field:{name:title,
+            description:'Видимість і порядок на головній КіноБази. Після змін перезапустіть Lampa.'},onChange:function () {
+            var prev=L.Controller.enabled().name, state=layout();
+            function back() { L.Controller.toggle(prev); }
+            function save(key) {
+                S.set(pref,state);
+                state=layout();
+                var kb=L.Api.sources.kbua_channels;
+                if (kb && kb.refreshDorama && L.ContentRows && L.ContentRows.remove && !L.ContentRows.attach) kb.refreshDorama();
+                show(key);
+            }
+            function show(selected) {
+                var items=state.order.map(function (key) {
+                    var n=state.visible.indexOf(key);
+                    return {key:key,title:groups[key],subtitle:n>=0 ? 'Увімкнено · '+(n+1) : 'Вимкнено',selected:key===selected};
+                });
+                items.push({title:'Відновити початковий порядок і видимість'});
+                L.Select.show({title:title,items:items,onBack:back,onSelect:function (item) {
+                    var key=item.key, n=state.visible.indexOf(key), actions=[];
+                    if (!key) {
+                        L.Select.show({title:'Відновити налаштування?',items:[{title:'Скасувати'},{title:'Відновити',reset:true}],
+                            onBack:function () { show(); },onSelect:function (x) {
+                                if (!x.reset) return show();
+                                state={}; save();
+                            }});
+                        return;
+                    }
+                    actions.push({title:n<0 ? 'Увімкнути' : 'Вимкнути'});
+                    if (n>0) actions.push({title:'↑ Вище',move:-1});
+                    if (n>=0 && n<state.visible.length-1) actions.push({title:'↓ Нижче',move:1});
+                    L.Select.show({title:groups[key],items:actions,onBack:function () { show(key); },onSelect:function (a) {
+                        if (a.move) {
+                            var other=state.visible[n+a.move], at=state.order.indexOf(other);
+                            state.order[state.order.indexOf(key)]=other;
+                            state.order[at]=key;
+                        } else if (n<0) {
+                            state.visible.push(key);
+                            S.set('content_rows_dorama_ua_'+key,true);
+                        } else state.visible.splice(n,1);
+                        save(key);
+                    }});
+                }});
+            }
+            show();
+        }});
+    }
     function init(attempt) {
         L=w.Lampa;
         if (!L || !L.Api || !L.Api.sources || !L.Api.sources.tmdb || !L.Menu || !L.Listener || !L.Storage) {
@@ -412,6 +470,7 @@
         T=L.Api.sources.tmdb; S=L.Storage; F=L.Favorite;
         L.Api.sources[ID]={category:category,main:category,list:list,search:search,discovery:discovery,
             full:full,seasons:seasons,clear:clear,person:T.person};
+        L.Api.sources[ID].homeLayout=layout;
         L.Api.sources[ID].channels=groups;
         L.Api.sources[ID].channel=loader;
         var kb=L.Api.sources.kbua_channels;
@@ -421,6 +480,7 @@
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_catalog',type:'select',default:'auto',
                 values:{auto:'Автоматично',kb:'КіноБаза',tmdb:'TMDB'}},field:{name:'Джерело добірок за країнами',
                 description:'Автоматично слідує за КіноБазою або використовує TMDB. Озвучку перевіряє Кінобаза.'}});
+            if (L.Select) manage('Канали Dorama UA');
             L.SettingsApi.addParam({component:ID,param:{name:ID+'_open',type:'button'},field:{name:'Відкрити канали Dorama UA'},onChange:open});
         }
         L.Listener.follow('activity',function (e) {

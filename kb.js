@@ -142,6 +142,77 @@
         Object.keys(pending).forEach(function (key) { pending[key].cancel(); });
         stopOpening();
     }
+    // The list endpoint often supplies only a poster. Keep real frames ahead of
+    // the poster even when a subsequent TMDB response has empty artwork fields.
+    function artUrl(path, size) {
+        if (!path || typeof path !== 'string') return '';
+        if (/^https?:\/\//i.test(path)) return path;
+        if (!/^\/?[\w.-]+$/.test(path)) return '';
+        var file='t/p/'+size+'/'+path.replace(/^\//,'');
+        return L.TMDB && L.TMDB.image ? L.TMDB.image(file) : 'https://image.tmdb.org/'+file;
+    }
+    function artwork(m, d, prev) {
+        d=d || {}; prev=prev || {};
+        var paths=[], direct=m.background_image || '';
+        function add(v) {
+            var path=typeof v==='string' ? v : v && v.file_path;
+            if (!path || paths.length>=3) return;
+            if (/^https?:\/\//i.test(path)) { direct=direct || path; return; }
+            if (!/^\/?[\w-]+\.(jpe?g|png|webp|avif)$/i.test(path)) return;
+            path='/'+path.replace(/^\//,'');
+            if (paths.indexOf(path)<0) paths.push(path);
+        }
+        add(m.backdrop_path); add(d.backdrop_tmdb); add(prev.backdrop_path);
+        var frames=m.images && m.images.backdrops;
+        if (Array.isArray(frames)) frames.slice(0,3).forEach(add);
+        if (Array.isArray(d.images)) d.images.slice(0,3).forEach(add);
+        if (Array.isArray(prev.kb_frames)) prev.kb_frames.forEach(add);
+        m.backdrop_path=paths.shift() || '';
+        if (paths.length) m.kb_frames=paths;
+        else delete m.kb_frames;
+        if (!m.poster_path) m.poster_path=d.poster_tmdb || prev.poster_path || '';
+        if (!m.poster && prev.poster) m.poster=prev.poster;
+        m.background_image=direct || artUrl(m.backdrop_path,'w1280') || prev.background_image ||
+            artUrl(m.poster_path,'w500') || artUrl(m.poster || m.img || prev.img,'w500');
+        return m;
+    }
+    function nativeArt(e) {
+        var m=e && e.data && e.data.movie;
+        if (!m || !m.kinobaza_id || m.adult || !/^(complite|complete)$/.test(e.type)) return;
+        var root=e.body && (e.body[0] || e.body);
+        var img=root && root.querySelector && root.querySelector('img.full-start__background');
+        if (!img || img.__kbArt) return;
+        img.__kbArt=true;
+        if (w.innerWidth>790) {
+            img.style.left=img.style.top='0';
+            img.style.width=img.style.height='100%';
+            img.style.objectFit='cover';
+            img.style.objectPosition='center 38%';
+        }
+        var alternatives=(m.kb_frames || []).map(function (path) { return artUrl(path,'w1280'); });
+        alternatives.push(artUrl(m.poster_path,'w500'),artUrl(m.poster || m.img,'w500'));
+        var initial=img.src;
+        function fit() {
+            if (img.naturalHeight>img.naturalWidth && w.innerWidth>790) {
+                img.style.objectFit='contain';
+                img.style.objectPosition='94% center';
+            }
+        }
+        img.addEventListener('load',fit);
+        // Avoid Lampa's broken-image icon being enlarged to the size of a TV.
+        img.onerror=function () {
+            while (alternatives.length) {
+                var url=alternatives.shift();
+                if (url && url!==initial && url!==img.src) { img.src=url; return; }
+            }
+            img.onerror=null;
+            img.style.display='none';
+        };
+        if (img.complete) {
+            if (!img.naturalWidth || /img_broken\.svg/.test(initial)) img.onerror();
+            else fit();
+        }
+    }
     function card(d, forceTV) {
         var tv = +d.type_tmdb === 2 || (+d.type_tmdb !== 1 && (forceTV || +d.number_of_episodes > 0 || +d.number_of_seasons > 0));
         var title = d.name_uk || d.name_en || d.name_original || d.slug;
@@ -164,7 +235,8 @@
             c.id = c.tmdb_id = c.themoviedb_id = +d.themoviedb_id;
             c.source = 'tmdb';
         }
-        return c;
+        var hit=cache['/'+d.slug];
+        return artwork(c,hit && hit.until>Date.now() && +hit.data.id===+d.id ? hit.data : d);
     }
     function isTV(ch) { return ch.query === '4' || ch.query === '31&type=2'; }
     function decode(q) { try { return decodeURIComponent(q); } catch (e) { return q; } }
@@ -314,6 +386,7 @@
             if (d && +expected && +d.id !== +expected) return fail();
             if (!d && !original.title && !original.name) return fail();
             var c = readyMovie(d ? card(d, original.method === 'tv' || !!original.name) : original, d);
+            artwork(c,d,original);
             if (d) {
                 c.runtime = d.runtime;
                 rememberCards([c]);
@@ -337,6 +410,7 @@
                     if (c.method === 'tv') m.name = d.name_uk;
                 }
                 if (d && d.plot_uk) m.overview = d.plot_uk;
+                artwork(m,d,c);
                 ok(copy(data, {movie:readyMovie(m,d)}));
             }
             job.timer = setTimeout(fallback, 11000);
@@ -459,30 +533,20 @@
             R.add(row);
         });
     }
-    var installed=[], dorama, groups, pref='dorama_ua_layout_home';
+    var installed=[], dorama, groups;
     function connectDorama(provider) {
-        if (!provider || dorama || !provider.channels || !provider.channel) return;
+        if (!provider || dorama || !provider.channels || !provider.channel || !provider.homeLayout) return;
         dorama=provider;
         groups=dorama.channels;
         homeRows();
-        if (L.SettingsApi && L.Select) manage('Канали Dorama UA');
-    }
-    function layout() {
-        var stored=S.get(pref, {}) || {};
-        var all=Object.keys(groups), order=[];
-        var initial=['audio','hot','soon'];
-        (Array.isArray(stored.order) ? stored.order : initial).concat(all).forEach(function (key) {
-            if (all.indexOf(key)>=0 && order.indexOf(key)<0) order.push(key);
-        });
-        var visible=Array.isArray(stored.visible) ? stored.visible : initial;
-        return {order:order,visible:order.filter(function (k) { return visible.indexOf(k)>=0; })};
+        L.Api.sources[ID].refreshDorama=homeRows;
     }
     function homeRows() {
         var R=L.ContentRows;
         if (!R || !R.add) return;
         installed.forEach(function (r) { R.remove(r); });
         installed=[];
-        layout().visible.forEach(function (key,i) {
+        dorama.homeLayout().visible.forEach(function (key,i) {
             var row={name:'dorama_ua_'+key,title:'Dorama UA · '+groups[key],index:5+i*4,screen:['main'],
                 call:function (params) {
                     var target=params && params.source || (S.field && S.field('source'));
@@ -491,52 +555,6 @@
             installed.push(row);
             R.add(row);
         });
-    }
-    function manage(title) {
-        L.SettingsApi.addParam({component:ID,param:{name:pref+'_edit',type:'button'},field:{name:title,
-            description:'Видимість і порядок на головній КіноБази. Після змін перезапустіть Lampa.'},onChange:function () {
-            var prev=L.Controller.enabled().name, state=layout();
-            function back() { L.Controller.toggle(prev); }
-            function save(key) {
-                S.set(pref,state);
-                state=layout();
-                if (L.ContentRows && L.ContentRows.remove && !L.ContentRows.attach) homeRows();
-                show(key);
-            }
-            function show(selected) {
-                var items=state.order.map(function (key) {
-                    var n=state.visible.indexOf(key);
-                    return {key:key,title:groups[key],subtitle:n>=0 ? 'Увімкнено · '+(n+1) : 'Вимкнено',selected:key===selected};
-                });
-                items.push({title:'Відновити початковий порядок і видимість'});
-                L.Select.show({title:title,items:items,onBack:back,onSelect:function (item) {
-                    var key=item.key, n=state.visible.indexOf(key), actions=[];
-                    if (!key) {
-                        L.Select.show({title:'Відновити налаштування?',items:[{title:'Скасувати'},{title:'Відновити',reset:true}],
-                            onBack:function () { show(); },onSelect:function (x) {
-                                if (!x.reset) return show();
-                                state={}; save();
-                            }});
-                        return;
-                    }
-                    actions.push({title:n<0 ? 'Увімкнути' : 'Вимкнути'});
-                    if (n>0) actions.push({title:'↑ Вище',move:-1});
-                    if (n>=0 && n<state.visible.length-1) actions.push({title:'↓ Нижче',move:1});
-                    L.Select.show({title:groups[key],items:actions,onBack:function () { show(key); },onSelect:function (a) {
-                        if (a.move) {
-                            var other=state.visible[n+a.move], at=state.order.indexOf(other);
-                            state.order[state.order.indexOf(key)]=other;
-                            state.order[at]=key;
-                        } else if (n<0) {
-                            state.visible.push(key);
-                            S.set('content_rows_dorama_ua_'+key,true);
-                        } else state.visible.splice(n,1);
-                        save(key);
-                    }});
-                }});
-            }
-            show();
-        }});
     }
     function settings(nativeOrder) {
         var A = L.SettingsApi;
@@ -559,12 +577,6 @@
                 back();
                 notify('Відкрийте головну заново · ' + item.title);
             }});
-        });
-        A.addParam({component:ID,param:{name:ID+'_hikka',type:'trigger',default:true},
-            field:{name:'Інтеграція Hikka UA',description:'Показувати вибрані канали Hikka на головній КіноБази. Потрібен плагін Hikka UA.'}});
-        button('anime','Канали Hikka UA','Виберіть канали для спільної головної.',function (back) {
-            if (w.HikkaUA && w.HikkaUA.manageChannels) w.HikkaUA.manageChannels();
-            else {notify('Підключіть оновлену Hikka UA');back();}
         });
         if (nativeOrder) return;
         button('edit','Канали на головній','Пересувайте або вимикайте рядки. Після змін відкрийте головну заново.',function (back) {
@@ -634,6 +646,7 @@
         if (L.Listener && L.Listener.follow) {
             L.Listener.follow('activity', activityLabel);
             L.Listener.follow('full', ratingLabel);
+            L.Listener.follow('full', nativeArt);
         }
         var choices = L.Params.values.source || {tmdb:'TMDB'};
         choices[ID] = NAME;

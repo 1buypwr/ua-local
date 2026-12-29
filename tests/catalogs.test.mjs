@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const storage=new Map();
 function start(files){
-  const buttons={}, rows=[], events={}, queue=[], details=[];
+  const settings=[], buttons={}, rows=[], events={}, queue=[], details=[];
   let menu;
   class Request {
     open(method,url){this.url=url;}
@@ -23,7 +23,7 @@ function start(files){
     Storage:{get:(k,d)=>structuredClone(storage.get(k)??d),set:(k,v)=>storage.set(k,structuredClone(v)),
       field:k=>k==='tmdb_lang'?'uk-UA':'kbua_channels'},
     Params:{values:{source:{tmdb:'TMDB'}},defaults:{},select(){}},
-    SettingsApi:{addComponent(){},addParam(p){buttons[p.param.name]=p.onChange;}},
+    SettingsApi:{addComponent(){},addParam(p){settings.push(p);buttons[p.param.name]=p.onChange;}},
     Menu:{render:()=>null}, Controller:{enabled:()=>({name:'settings'})},Select:{show:x=>menu=x},
     Listener:{follow:(k,f)=>(events[k]??=[]).push(f)},
     ContentRows:{add:r=>rows.push(r),call(screen,p,tasks){
@@ -43,7 +43,7 @@ function start(files){
     if(r.ok)return r.ok(data);
     r.responseText=JSON.stringify(data);r.status=200;r.onload();
   }
-  return {Lampa,sources,rows,buttons,events,queue,details,reply,menu:()=>menu};
+  return {Lampa,sources,rows,buttons,settings,events,queue,details,reply,menu:()=>menu};
 }
 const detail={id:301,slug:'example',type_tmdb:2,themoviedb_id:45,name_uk:'Приклад',number_of_episodes:9};
 for(const files of [['kb'],['d'],['d','kb']]){
@@ -118,12 +118,23 @@ for(const files of [['kb'],['d'],['d','kb']]){
 }
 console.log('OK · fallback metadata, IDs, request lifecycle, translation, channel order and routing');
 
-// Dorama provides the rows, KB owns their visibility, order and placement.
+// Only the integration plugins own their settings. KB places Dorama's rows.
+for (const file of ['kb','hikka-ua','d']) {
+  const owner={kb:'kbua_channels','hikka-ua':'hikka_ua',d:'dorama_ua'}[file];
+  const params=start([file]).settings;
+  assert.ok(params.every(p=>p.component===owner));
+  assert.equal(params.some(p=>p.param.name==='kbua_channels_hikka'),file==='hikka-ua');
+  assert.equal(params.some(p=>p.param.name==='dorama_ua_layout_home_edit'),file==='d');
+}
 for (const order of [['kb','d','hikka-ua'],['d','hikka-ua','kb'],['hikka-ua','kb','d']]){
   storage.clear();
   storage.set('dorama_ua_layout_home',{order:['KR','audio'],visible:['KR','audio']});
   storage.set('hua_channels_v1',{shared:['ua']});
   const env=start(order);
+  for(const [key,owner] of Object.entries({kbua_channels_hikka:'hikka_ua',hua_channels_edit:'hikka_ua',dorama_ua_layout_home_edit:'dorama_ua'})){
+    assert.deepEqual(env.settings.filter(p=>p.param.name===key).map(p=>p.component),[owner]);
+  }
+  assert.ok(!env.buttons.kbua_channels_anime);
   for(const target of ['hikka_ua','dorama_ua']){
     const params={source:target,component:'main'};
     for(const row of env.rows)assert.equal(row.call(params).length,0);
@@ -192,3 +203,33 @@ console.log('OK Dorama handoff, load orders, channel preferences and Hikka toggl
   assert.equal(labels[0].textContent,'КіноБаза');
 }
 console.log('OK КіноБаза: source, search, navigation, rating and stable ID');
+
+// Artwork must survive the transition from the sparse KB feed to TMDB.
+for(const result of ['empty','wide','error','gallery','poster']){
+  storage.clear();
+  const env=start(['kb']),kb=env.sources.kbua_channels;
+  let item,m;
+  kb.list({url:'kbua_channels_series'},row=>item=row.results[0],assert.fail);
+  env.reply({data:[{id:301,slug:'example',name_uk:'Приклад',poster_tmdb:'/cover.jpg'}]});
+  assert.match(item.background_image,/w500\/cover.jpg$/);
+  assert.ok(!item.backdrop_path);
+  assert.equal(env.queue.length,0);
+  kb.full({id:item.id,card:item},data=>m=data.movie,assert.fail);
+  const wide=!['gallery','poster'].includes(result);
+  env.reply({...detail,backdrop_tmdb:wide?'/kb.jpg':'',images:result==='poster'?[]:['/extra.jpg']});
+  const req=env.details.shift();
+  if(result==='error')req.fail();
+  else req.ok({movie:{id:45,backdrop_path:result==='wide'?'/tmdb.jpg':null,poster_path:null}});
+  assert.equal(m.poster_path,'/cover.jpg');
+  assert.equal(m.backdrop_path,({wide:'/tmdb.jpg',gallery:'/extra.jpg',poster:''})[result]??'/kb.jpg');
+  if(result==='poster')assert.equal(m.background_image,item.background_image);
+  if(result==='wide')assert.deepEqual(Array.from(m.kb_frames),['/kb.jpg','/extra.jpg']);
+  if(result==='empty'){
+    const img={src:m.background_image,style:{},addEventListener(){}};
+    env.events.full.forEach(f=>f({type:'complite',data:{movie:m},body:[{querySelector:()=>img}]}));
+    img.onerror();assert.match(img.src,/w1280\/extra.jpg$/);
+    img.onerror();assert.match(img.src,/w500\/cover.jpg$/);
+    img.onerror();assert.equal(img.onerror,null);
+  }
+}
+console.log('OK KB list, TMDB merge, image fallback and bounded retries');

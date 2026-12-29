@@ -126,3 +126,26 @@ for(const external of [true,false]){
 }
 assert.deepEqual(changes,['hua_b',5]);
 console.log('OK home filters, slider wrapping, Hikka releases, internal and external episode starts');
+
+// TV artwork is loaded one frame at a time, without hiding the native layer on failure.
+{
+  const flags=new Set();
+  const native={src:'https://img.test/t/p/w1280/wide.jpg',classList:{add:key=>flags.add(key)}};
+  const box={parentNode:{},closest:()=>null};
+  const art={config:{detailArt:'auto',light:true},w:{innerWidth:1920},L:{TMDB:{image:x=>'https://img.test/'+x}},
+    el:()=>({parentNode:box,classList:{toggle:(k,on)=>{if(on)flags.add(k);}}}),remove:n=>{n.parentNode=null;}};
+  vm.runInNewContext(part('skin','function safeImage(','function image(box'),art);
+  const frame=art.frame(box,{kinobaza_id:1,backdrop_path:'/wide.jpg',background_image:native.src,
+    kb_frames:['/alt.jpg'],poster_path:'/poster.jpg'},'detail',native);
+  assert.equal(frame.src,native.src);
+  frame.onerror();assert.match(frame.src,/w780\/alt.jpg$/);
+  frame.onerror();assert.match(frame.src,/w500\/poster.jpg$/);
+  assert.equal(flags.size,0);
+  frame.naturalWidth=500;frame.naturalHeight=750;frame.onload();
+  assert.ok(flags.has('sk-portrait')&&flags.has('sk-behind-frame'));
+  flags.clear();
+  const broken=art.frame(box,{backdrop_path:'invalid path',background_image:'https://img.test/only.jpg'},'detail',native);
+  assert.equal(broken.src,'https://img.test/only.jpg');
+  broken.onerror();assert.equal(flags.size,0);
+}
+console.log('OK Skin TV artwork, native request reuse, portrait sizing and failure handling');

@@ -618,6 +618,8 @@
     function button(key,title,fn){
       A.addParam({component:source,param:{name:'hua_'+key,type:'button'},field:{name:title},onChange:fn});
     }
+    A.addParam({component:source,param:{name:'kbua_channels_hikka',type:'trigger',default:true},
+        field:{name:'Інтеграція Hikka UA',description:'Показувати вибрані канали Hikka на головній КіноБази. Потрібен плагін КіноБаза.'}});
     A.addParam({component:source,param:{name:'hua_channels_edit',type:'button'},
       field:{name:'Канали Hikka UA',description:'Змініть порядок або видимість. Для інших головних перезапустіть Lampa. Штатний порядок має пріоритет.'},
       onChange:manageChannels});
