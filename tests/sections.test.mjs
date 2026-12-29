@@ -175,10 +175,10 @@ console.log('OK Hikka release tiles follow late, resized and removed episode gri
 {
   const timers=[],requests=[],images=[];
   const art={config:{enabled:true,light:true},w:{innerWidth:1280},restricted:()=>false,alive:()=>true,
-    L:{Api:{sources:{kbua_channels:{getBackdrop(c,done){requests.push(done);}}}},TMDB:{image:p=>'https://img.test/'+p}},
-    setTimeout:fn=>timers.push(fn),el:(tag,cls,txt,parent)=>{const i={};images.push(i);if(parent)parent.appendChild(i);return i;},
+    L:{Storage:{get:(k,f)=>f},Api:{sources:{kbua_channels:{getBackdrop(c,done){requests.push(done);}}}},TMDB:{image:p=>'https://img.test/'+p}},
+    setTimeout:(fn,ms)=>{if(ms===300)timers.push(fn);},clearTimeout(){},el:(tag,cls,txt,parent)=>{const i={naturalWidth:1280,naturalHeight:720};images.push(i);if(parent)parent.appendChild(i);return i;},
     remove:i=>i.removed=true};
-  vm.runInNewContext(part('skin','function safeImage(','function image(box'),art);
+  vm.runInNewContext(part('skin','function tv(c)','function image(box'),art);
   const box={appendChild(i){this.shown=i;}},c={kinobaza_id:301,poster_path:'/original.jpg'};
   art.catalogFrame(box,c,'hero');timers.shift()();
   const second=art.catalogFrame(box,{...c,kinobaza_id:302},'hero');timers.shift()();
@@ -309,3 +309,115 @@ console.log('OK Skin rejects vertical images, stale titles, wrong IDs and stalle
  assert.ok(!denied.image);assert.equal(requests.length,0);
 }
 console.log('OK Skin sparse movie lookup requires the exact year and rejects ambiguous or restricted results');
+
+// Device-only credentials, three interchangeable providers, one active download.
+function skinWithFanart(order='tmdb,fanart,metahub'){
+ const ctx=skinArtTest(),{art}=ctx;
+ const sent=[];
+ art.config.frameOrder=order;
+ art.fanKey='a'.repeat(32);
+ art.w.AndroidJS={httpReq(){}};
+ art.L.Android={httpReq(params,cb){
+  assert.equal(params.headers['api-key'],art.fanKey);
+  assert.match(params.url,/^https:\/\/webservice\.fanart\.tv\/v3\/(tv|movies)\/\d+$/);
+  sent.push({url:params.url,ok:cb.complite,fail:cb.error});
+ }};
+ art.write=(k,v)=>assert.ok(k==='frameOrder'&&!v.includes(art.fanKey));
+ return {...ctx,sent};
+}
+const artMovie={source:'tmdb',id:1170608,method:'movie',kinobaza_id:340832,imdb_id:'tt31378509'};
+const piece={source:'hikka_ua',mal_id:21,method:'tv'};
+const asset='https://assets.fanart.tv/fanart/movie-123.jpg';
+{
+ const {art}=skinWithFanart();
+ art.setBackdropSlot(0,'fanart');
+ assert.equal(art.config.frameOrder,'fanart,tmdb,metahub');
+ art.setBackdropSlot(2,'tmdb');
+ assert.equal(art.config.frameOrder,'fanart,metahub,tmdb');
+ art.setBackdropSlot(1,'off');art.setBackdropSlot(2,'off');
+ assert.equal(art.config.frameOrder,'fanart,off,off');
+ art.setBackdropSlot(0,'off');
+ assert.equal(art.config.frameOrder,'fanart,off,off');
+ for(const bad of ['off,fanart,tmdb','tmdb,tmdb,off','tmdb','bad,off,off']){
+  art.config.frameOrder=bad;
+  assert.equal(art.backdropOrder().join(','),'tmdb,fanart,metahub');
+ }
+}
+{
+ const {open,requests,images,finish,sent}=skinWithFanart();
+ const primary=open(artMovie);
+ assert.equal(sent.length,0);
+ requests.shift().ok({id:artMovie.id,backdrop_path:'/original.jpg'});
+ assert.equal(sent.length,0);
+ finish();assert.match(primary.image.src,/original.jpg$/);assert.equal(sent.length,0);
+ const box=open({...artMovie,id:1003596,imdb_id:'tt21357150'});
+ requests.shift().fail();
+ assert.equal(sent.length,1);assert.match(sent[0].url,/movies\/1003596$/);
+ const n=images.length;
+ sent.shift().ok({tmdb_id:'1003596',moviebackground:[],movieposter:[{url:asset}]});
+ assert.equal(images.length,n+1);
+ finish();assert.equal(box.image.src,'https://images.metahub.space/background/medium/tt21357150/img');
+}
+{
+ const {open,images,finish,requests,sent}=skinWithFanart('fanart,metahub,tmdb');
+ const box=open(piece),second=open(piece);
+ assert.equal(requests.length,0);assert.equal(sent.length,1);
+ assert.match(sent[0].url,/tv\/81797$/);
+ second.detached=true;
+ sent.shift().ok({thetvdb_id:'81797',showbackground:[
+  {url:'https://assets.fanart.tv.invalid/fanart/fake.jpg'},{url:asset+'?x=2'},{url:asset.replace('https:','http:')}
+ ]});
+ assert.equal(images.length,1);assert.equal(images[0].src,asset);
+ finish(images[0],430,730);
+ assert.equal(images[1].src,'https://images.metahub.space/background/medium/tt0388629/img');
+ images[1].onerror();
+ const req=requests.shift();assert.equal(req.path,'tv/37854');
+ req.ok({id:37854,backdrop_path:'/verified.jpg'});
+ finish();assert.match(box.image.src,/verified.jpg$/);assert.ok(!second.image);
+ const hit=open(piece);finish();assert.equal(hit.image.src,asset);assert.equal(sent.length,0);
+}
+console.log('OK Skin swaps priorities, stops on success, uses TVDB for anime and rejects posters and foreign hosts');
+
+{
+ const {open,art,sent,images,requests,finish,timers}=skinWithFanart('fanart,off,metahub');
+ const c={source:'tmdb',id:4321,method:'tv'};
+ const box=open(c);
+ const lookup=requests.shift();assert.equal(lookup.path,'tv/4321/external_ids');
+ lookup.ok({id:4321,imdb_id:'tt9123456',tvdb_id:76543});
+ const first=sent.shift();assert.match(first.url,/tv\/76543$/);
+ const timer=[...timers.values()].find(t=>t.delay===5200);timer.cb();
+ first.ok({thetvdb_id:76543,showbackground:[{url:asset}]});
+ assert.equal(requests.length,0);assert.equal(images.length,1);finish();
+ assert.match(box.image.src,/tt9123456/);
+ const denied=open(artMovie);sent.shift().ok({tmdb_id:1,moviebackground:[{url:asset}]});
+ finish();assert.match(denied.image.src,/tt31378509/);
+ art.fanKey='';
+ art.config.frameOrder='fanart,off,off';
+ const empty=open(artMovie);assert.ok(!empty.image);assert.equal(sent.length,0);
+ assert.equal(images.length,2);assert.equal(requests.length,0);
+ art.config.frameOrder='metahub,tmdb,off';
+ const meta=open({...artMovie,imdb_id:123});finish();
+ assert.match(meta.image.src,/tt0000123/);assert.equal(requests.length,0);
+ const wrong=open({...c,id:5});
+ requests.shift().ok({id:4321,imdb_id:'tt9123456'});
+ assert.equal(requests.shift().path,'tv/5');assert.ok(!wrong.image);
+}
+console.log('OK Skin honors disabled reserves and missing keys, validates IDs, ignores late replies and shares external IDs');
+{
+ const {open,art,images,requests,finish,sent,timers}=skinWithFanart('metahub,fanart,off');
+ const c={source:'tmdb',id:9876,method:'tv'};
+ const one=open(c),two=open(c);
+ assert.equal(requests.length,1);
+ requests.shift().ok({id:9876,imdb_id:'tt9087654',tvdb_id:8654});
+ assert.equal(images.length,2);assert.equal(sent.length,0);
+ finish(images[0]);images[1].onerror();
+ assert.match(sent[0].url,/tv\/8654$/);
+ sent.shift().ok({thetvdb_id:'8654',showbackground:[{url:asset}]});finish();
+ assert.match(one.image.src,/tt9087654/);assert.equal(two.image.src,asset);
+ const banner={appendChild(i){this.image=i;}};
+ art.catalogFrame(banner,artMovie,'hero');
+ const start=[...timers.values()].find(t=>t.delay===300);
+ start.cb();finish();
+ assert.match(banner.image.src,/tt31378509/);assert.equal(sent.length,0);assert.equal(requests.length,0);
+}
+console.log('OK Skin shares external ID lookups and uses the same priority for the home slider');
