@@ -211,3 +211,101 @@ console.log('OK late artwork, failed image and banner rotation');
   assert.equal(card.id,'hua_film');assert.equal(card.tmdb_id,undefined);
 }
 console.log('OK verified Hikka external artwork IDs do not change playback identity');
+
+// Exercise the actual Skin queue in TV economy mode, without loading the
+// Hikka/KB plugins. Their native picture can remain a poster throughout.
+function skinArtTest(){
+ const requests=[],images=[],timers=new Map();
+ let n=0;
+ const art={config:{enabled:true,detailArt:'auto',light:true},w:{innerWidth:1920},key:'skin_',
+  text:t=>String(t||''),alive:node=>!node.detached,restricted:()=>false,
+  L:{Storage:{get:(k,f)=>f,set(){}},TMDB:{image:path=>'https://proxy.test/'+path},
+    Api:{sources:{tmdb:{get(path,params,ok,fail){requests.push({path,params,ok,fail});}}}}},
+  el:(tag,cls,t,parent)=>{const img={};images.push(img);if(parent)parent.appendChild(img);return img;},
+  remove:img=>img.removed=true,
+  setTimeout(cb,delay){timers.set(++n,{cb,delay});return n;},clearTimeout(id){timers.delete(id);}
+ };
+ vm.runInNewContext(part('skin','function tv(c)','function image(box')+
+   part('skin','var cache={},','function title(box'),art);
+ function open(c){
+  const box={appendChild(i){this.image=i;}};
+  const native={naturalWidth:500,naturalHeight:750,src:'https://posters.test/cover.jpg',classList:{add(){}}};
+  art.catalogFrame(box,Object.freeze({...c,poster:native.src,background_image:native.src,poster_path:'/cover.jpg'}),'detail',native);
+  return box;
+ }
+ function finish(img=images.at(-1),w=780,h=439){img.naturalWidth=w;img.naturalHeight=h;img.onload();}
+ return {art,requests,images,timers,open,finish};
+}
+{
+ const {open,requests,images,finish}=skinArtTest();
+ for(const [id,releases] of [[37854,[21]],[107371,[41923,49574,56215,62248]],[57041,[9969,28977]]]){
+  const cards=releases.map(mal_id=>({source:'hikka_ua',id:'hua_'+mal_id,mal_id,method:'tv'}));
+  const boxes=cards.map(open);
+  assert.equal(requests.length,1);
+  const req=requests.shift();
+  assert.equal(req.path,'tv/'+id);assert.equal(req.params.filter.append_to_response,'images');
+  req.ok({id,backdrop_path:'/tv-'+id+'.jpg'});
+  boxes.forEach((box,i)=>{
+    const img=images[i];assert.ok(!box.image);
+    finish(img);assert.equal(box.image.src,'https://proxy.test/t/p/w780/tv-'+id+'.jpg');
+  });
+  images.length=0;
+  const cached=open(cards.at(-1));assert.equal(requests.length,0);
+  finish();assert.match(cached.image.src,/tv-\d+\.jpg$/);images.length=0;
+ }
+ for(const [kinobaza_id,id] of [[340832,1170608],[293919,1003596],[340774,1260649],[485511,1567605]]){
+  const box=open({source:'tmdb',method:'movie',id,kinobaza_id,backdrop_path:'/cover.jpg'});
+  const req=requests.shift();
+  assert.equal(req.path,'movie/'+id);
+  req.ok({id,poster_path:'/cover.jpg',backdrop_path:'/cover.jpg',images:{backdrops:[
+   {file_path:'/portrait.jpg',width:512,height:768},{file_path:'/caption.jpg',iso_639_1:'en',width:1920,height:1080},
+   {file_path:'/wide.jpg',width:1280,height:720}
+  ]}});
+  assert.equal(images.length,1);assert.match(images[0].src,/wide.jpg$/);
+  images.shift().onerror();
+  assert.equal(images[0].src,'https://image.tmdb.org/t/p/w780/wide.jpg');
+  finish();assert.equal(box.image,images.shift());
+ }
+}
+console.log('OK Skin alone: 7 Hikka releases, 4 KB movies, merged lookups, cache and TMDB CDN fallback');
+
+{
+ const {open,requests,images,finish,timers}=skinArtTest();
+ const c={source:'hikka_ua',mal_id:21,method:'tv'};
+ const box=open(c);
+ requests.shift().ok({id:37854});
+ const gallery=requests.shift();
+ assert.equal(gallery.path,'tv/37854/images');
+ gallery.ok({id:37854,backdrops:[{file_path:'/disguised.jpg'},{file_path:'/valid.jpg'}]});
+ finish(images.at(-1),500,750);assert.ok(!box.image);
+ const late=images.at(-1);
+ const timer=[...timers.values()].find(t=>t.delay===4500);
+ timer.cb();assert.equal(late.onload,null);
+ finish();assert.match(box.image.src,/valid.jpg$/);
+ const other=open({...c,mal_id:9969});
+ requests.shift().ok({id:37854,backdrop_path:'/unrelated.jpg'});
+ assert.ok(!other.image);
+ const stale=open({...c,mal_id:49574});stale.detached=true;
+ requests.shift().ok({id:107371,backdrop_path:'/gone.jpg'});
+ assert.ok(!stale.image);
+ assert.ok(!images.some(i=>/cover|unrelated|gone/.test(i.src)));
+}
+console.log('OK Skin rejects vertical images, stale titles, wrong IDs and stalled downloads');
+
+{
+ const {open,requests,images,finish}=skinArtTest();
+ const sparse={source:'kbua_channels',id:'kb_77',title:'Example',year:2026,method:'movie'};
+ const hit={title:'Example',id:910,release_date:'2026-01-01'};
+ open(sparse);
+ assert.equal(requests[0].path,'search/movie');
+ requests.shift().ok({results:[hit,{...hit,id:911}]});
+ assert.equal(requests.length,0);assert.equal(images.length,0);
+ const box=open(sparse);
+ requests.shift().ok({results:[hit,{...hit,id:911,release_date:'2019-10-14'}]});
+ assert.equal(requests[0].path,'movie/910');
+ requests.shift().ok({id:910,backdrop_path:'/film.jpg'});
+ finish();assert.match(box.image.src,/film.jpg$/);
+ const denied=open({...sparse,adult:true});
+ assert.ok(!denied.image);assert.equal(requests.length,0);
+}
+console.log('OK Skin sparse movie lookup requires the exact year and rejects ambiguous or restricted results');
