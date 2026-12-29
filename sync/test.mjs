@@ -228,11 +228,17 @@ try{
   global.fetch=async (url,opts)=>{
     assert(url.startsWith('https://api.hikka.io/'));
     if(url.includes('/anime?')){assert(!opts.headers.auth);return Response.json({list:[]});}
+    if(url.endsWith('/related/anime/test/franchise')){
+      assert(!opts.headers.auth);
+      return Response.json({anime:[{slug:'test'}],relations:[],manga:[{}]});
+    }
     assert.equal(opts.headers.auth,'mock-only');
     if(opts.method==='PUT')saved=JSON.parse(opts.body);
     return Response.json({score:8,note:'test',episodes:7,rewatches:1});
   };
   assert.equal((await hua({action:'catalog'})).status,200);
+  const franchise=await hua({action:'franchise',slug:'test',relations:true});
+  assert.deepEqual(await franchise.json(),{list:[{slug:'test'}],relations:[]});
   assert.equal((await hua({action:'save',slug:'test',status:'watching',episodes:3})).status,200);
   assert.deepEqual(saved,{score:8,episodes:7,note:'test',rewatches:1,status:'watching'});
   global.fetch=telegram;

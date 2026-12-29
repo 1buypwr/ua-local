@@ -21,6 +21,8 @@
     var url='https://api.hikka.io/',body,headers={'Content-Type':'application/json'};
     if(use){
       url=d.url.replace(/\/$/,'')+'/hikka';headers.Authorization='Bearer '+d.token;body=JSON.stringify(q);
+    }else if(q.action==='franchise'&&q.relations){
+      url+='related/anime/'+encodeURIComponent(q.slug)+'/franchise';
     }else{
       if(q.action==='catalog'||q.action==='schedule'){
         url+=q.action==='catalog'?'anime':'schedule/anime';body=JSON.stringify(q.filter||{});
@@ -43,6 +45,7 @@
         try{
           if(typeof data==='string')data=JSON.parse(data);
           if(!data||data.error||q.action==='details'&&data.slug!==q.slug)return fail();
+          if(q.relations&&Array.isArray(data.anime))data={list:data.anime,relations:data.relations};
           resolve(data);
         }catch(e){fail();}
       }
@@ -442,9 +445,49 @@
   function relatedReleases(c,data){
     var types={tv:'Серіал',ona:'ONA',movie:'Фільм',ova:'OVA',special:'Спецвипуск',tv_special:'Спецвипуск'};
     var slug=slugOf(c),seen=new Set(),items=[];
-    rows(data.list).forEach(function(row){
-      var a=row.anime||row;
-      if(!a.slug||seen.has(a.slug)||a.nsfw||!Object.prototype.hasOwnProperty.call(types,a.media_type))return;
+    var entries=rows(data.list).map(function(row){return row.anime||row;});
+    var current=entries.find(function(a){return a.slug===slug;})||c;
+    // Older Sync Workers return a flat franchise, including crossovers and spin-offs.
+    function names(a){
+      return [a.title_en||a.original_title,a.title_ua||a.title,a.title_ja].map(function(name){
+        return str(name).toLowerCase().split(/:\s+|：|\s+[-–—]\s+|\s+(?:(?:season|сезон|part|частина)\s*\d+|\d+(?:st|nd|rd|th|[ -]й)?\s*(?:season|сезон)|ova\b|special\b|the movie\b)/)[0]
+          .replace(/\s+\d+$/,'').replace(/\s+/g,' ').trim();
+      }).filter(Boolean);
+    }
+    var allowed=new Set([slug]);
+    if(Array.isArray(data.relations)){
+      var bySlug=new Map(entries.map(function(a){return [a.slug,a];}));
+      var next=new Map(),extras=[],parents=[];
+      function link(a,b){
+        if(!next.has(a))next.set(a,[]);
+        next.get(a).push(b);
+      }
+      rows(data.relations).forEach(function(r){
+        if(r.content_type!=='anime'||r.related_content_type!=='anime')return;
+        var a=r.slug,b=r.related_slug;
+        if(!bySlug.has(a)||!bySlug.has(b))return;
+        if(r.relation_type==='sequel'){link(a,b);link(b,a);}
+        else if(['summary','side_story','alternative_version'].includes(r.relation_type)){
+          var x=bySlug.get(b);
+          if(x&&['movie','ova','special','tv_special'].includes(x.media_type)){
+            extras.push([a,b]);
+            if(b===slug)parents.push(a);
+          }
+        }
+      });
+      // Follow seasons in both directions. A shared special must not join two series.
+      if(parents.length===1)allowed.add(parents[0]);
+      allowed.forEach(function(id){(next.get(id)||[]).forEach(function(other){allowed.add(other);});});
+      var main=new Set(allowed);
+      extras.forEach(function(pair){if(main.has(pair[0]))allowed.add(pair[1]);});
+    }else{
+      var keys=names(current);
+      entries.forEach(function(a){
+        if(names(a).some(function(name){return keys.includes(name);}))allowed.add(a.slug);
+      });
+    }
+    entries.forEach(function(a){
+      if(!a.slug||!allowed.has(a.slug)||seen.has(a.slug)||a.nsfw||!Object.prototype.hasOwnProperty.call(types,a.media_type))return;
       seen.add(a.slug);
       items.push(card(a));
     });
@@ -463,16 +506,58 @@
       return {card:x,previous:i<at,type:type,label:label};
     }).filter(function(row){return slugOf(row.card)!==slug;});
   }
-  function seasonRail(root,c,bar,activity){
+  var releaseController;
+  function appendReleaseRow(full,rail,nearest){
+    var C=L.Controller,last=nearest;
+    var section=$('<div class="hua-releases"><div class="hua-releases__title">Сезони та інші релізи</div></div>').append(rail);
+    function shift(dir){
+      var next=dir<0?last.previousElementSibling:last.nextElementSibling;
+      if(next)C.collectionFocus(next,rail);
+      else if(dir<0)full.emit('left');
+    }
+    var row={
+      render:function(js){return js?section[0]:section;},
+      destroy:function(){
+        if(releaseController===row){C.add('hua_releases',{});releaseController=null;}
+        section.remove();
+      },
+      toggle:function(){
+        releaseController=row;
+        full.active=full.items.indexOf(row);
+        full.scroll.update(section[0]);
+        C.add('hua_releases',{link:row,toggle:function(){
+          C.collectionSet(rail);
+          C.collectionFocus(last,rail);
+        },left:function(){shift(-1);},right:function(){shift(1);},
+        up:function(){full.emit('up');},back:function(){full.emit('back');}});
+        C.toggle('hua_releases');
+      }
+    };
+    rail.children().on('hover:focus focus',function(){last=this;});
+    // Lampa uses items.length as the cursor for lazy loading its own rows.
+    var pending;
+    function append(){
+      if(full.rows&&full.items.length<full.rows.length)return;
+      if(full.unuse&&pending)full.unuse(pending);
+      if(full.items.indexOf(row)!==-1)return;
+      full.scroll.append(section[0]);
+      full.items.push(row);
+      rail[0].scrollLeft=Math.max(0,nearest.offsetLeft-rail[0].offsetLeft-rail[0].clientWidth/3);
+    }
+    if(full.rows&&full.items.length<full.rows.length){pending={onScroll:append};full.use(pending);}
+    else append();
+  }
+  function seasonRail(root,c,bar,activity,full){
     var slug=slugOf(c);
     if(!slug||c.has_franchise===false||bar.data('hua-rail'))return;
     bar.data('hua-rail',true);
-    request({action:'franchise',page:1,filter:{},slug:slug}).then(function(data){
+    request({action:'franchise',slug:slug,relations:true}).then(function(data){
       if(!document.body.contains(bar[0])||root.find('.hua-seasons').length)return;
       var links=relatedReleases(c,data);
       if(!links.length)return;
       if(!document.getElementById('hua-season-style')){
         $('<style id="hua-season-style"></style>').text([
+          '.hua-releases{padding:0 1.5em 2em}.hua-releases__title{font-size:1.3em;font-weight:600;margin:0 0 .6em .2em}',
           '.hua-seasons{display:flex;overflow-x:auto;max-width:100%;padding:.25em;margin:.35em 0 .6em;scrollbar-width:none}',
           '.hua-seasons::-webkit-scrollbar{display:none}',
           '.hua-season{display:flex;align-items:center;flex:0 0 auto;margin-right:.55em;max-width:16em;min-width:10em;overflow:hidden;border-radius:.65em;background:rgba(15,20,30,.84);color:#fff;box-shadow:inset 0 0 0 1px #ffffff36}',
@@ -505,8 +590,12 @@
           L.Activity.push({component:'full',source:source,method:x.method,id:x.id,slug:x.slug,card:x,url:''});
         });
       });
-      var details=root.find('.full-start-new__details,.full-start__details').first();
-      if(details.length)rail.insertAfter(details);else rail.insertBefore(bar);
+      if(full&&Array.isArray(full.items)&&full.scroll&&full.scroll.append&&full.emit&&full.use){
+        return appendReleaseRow(full,rail,nearest);
+      }
+      // Older layouts have a single scrollable detail container.
+      var start=bar.closest('.full-start-new,.full-start');
+      (start.length?start:root).append(rail);
       if(nearest)rail[0].scrollLeft=Math.max(0,nearest.offsetLeft-rail[0].offsetLeft-rail[0].clientWidth/3);
       var active=L.Activity.active&&L.Activity.active();
       if((!active||active.activity===activity)&&L.Controller.collectionAppend&&L.Controller.enabled().name==='full_start'){
@@ -554,7 +643,7 @@
       if(e.type!=='complite'||!c||c.source!==source||!e.object||!e.object.activity)return;
       var root=e.object.activity.render(),bar=root.find('.full-start-new__buttons,.full-start__buttons').first();
       if(!bar.length||bar.find('.hua-actions').length)return;
-      seasonRail(root,c,bar,e.object.activity);
+      seasonRail(root,c,bar,e.object.activity,e.link||e.object.activity.component);
       var btn=$('<div class="full-start__button selector hua-actions">'+icon+'<span>Hikka</span></div>').appendTo(bar),last=0;
       btn.on('hover:enter click',function(){if(Date.now()-last>300){last=Date.now();actions(c,btn,root);}});
     });

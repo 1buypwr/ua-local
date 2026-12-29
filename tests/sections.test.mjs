@@ -32,6 +32,54 @@ const fromFilm=hua.relatedReleases(hua.card(movie),{list});
 assert.equal(fromFilm.at(-1).previous,false);
 assert.equal(fromFilm.at(-1).type,'Сезон 2');
 
+// Same franchise does not imply the same series. Keep extras off the main traversal.
+const ova=series('ova','ova',2023,'A different subtitle');
+const spin=series('spin','tv',2024,'Title: Side Story');
+const unrelated=series('other','tv',2025,'Other series');
+const edge=(slug,related_slug,relation_type='sequel')=>({slug,related_slug,relation_type,
+  content_type:'anime',related_content_type:'anime'});
+const graph={list:[...list,ova,spin,unrelated],relations:[
+  edge('a','b'),edge('a','film','summary'),edge('a','special','side_story'),
+  edge('b','ova','side_story'),edge('a','spin','spin_off'),edge('other','special','side_story'),
+  {...edge('other','a'),content_type:'manga'}
+]};
+const slugs=(c,d)=>Array.from(hua.relatedReleases(hua.card(c),d),r=>r.card.slug).sort();
+assert.deepEqual(slugs(b,graph),['a','film','ova','special']);
+assert.deepEqual(slugs(movie,graph),['a','b','ova','special']);
+assert.deepEqual(slugs(spin,graph),[]);
+assert.deepEqual(slugs(b,{list:[...list,unrelated]}),['a','film','special']);
+assert.deepEqual(slugs(b,{list:[unrelated]}),[]);
+
+// Appending while native rows are still loading would skip the next recommendation.
+const dom=[],events=[],section={0:{},append(){return this;},remove(){dom.pop();}};
+let pending,controller,focus;
+hua.$=()=>section;
+hua.L={Controller:{
+  add(key,c){controller=c;},toggle(){controller.toggle();},collectionSet(){},
+  collectionFocus(tile){focus=tile;}
+}};
+const full={items:[{}],rows:['start','description'],active:0,
+  use(mod){pending=mod;},unuse(){pending=null;},emit(e){events.push(e);},
+  scroll:{append(node){dom.push(node);},update(node){assert.equal(node,section[0]);}}};
+const rail={0:{offsetLeft:0,clientWidth:200},children:()=>({on(){}})};
+const nearest={offsetLeft:120};
+hua.appendReleaseRow(full,rail,nearest);
+pending.onScroll();
+assert.equal(full.items.length,1);
+full.items.push({});
+pending.onScroll();
+assert.equal(pending,null);
+assert.deepEqual(dom,[section[0]]);
+assert.equal(full.active,0);
+full.items.at(-1).toggle();
+assert.equal(full.active,2);
+assert.equal(focus,nearest);
+controller.up();
+controller.back();
+assert.deepEqual(events,['up','back']);
+full.items.at(-1).destroy();
+assert.equal(dom.length,0);
+
 const tags=new Map(),changes=[],disabled=new Set();
 const sync={panel:null,playInfo:null,playing:null,L:{},setting:k=>!disabled.has(k),
   status:c=>tags.get(c.id),change(c,v){tags.set(c.id,v);changes.push(c.id);},

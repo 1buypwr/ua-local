@@ -417,7 +417,7 @@ async function releases(env){
 }
 // Hikka UA: paired devices only, fixed upstream. Never return the credential.
 async function hikka(req,env){
-  const {action,slug,page,filter,status,episodes}=await req.json();
+  const {action,slug,page,filter,status,episodes,relations}=await req.json();
   const token=env.HIKKA_TOKEN;
   const paths={catalog:'anime',schedule:'schedule/anime',me:'user/me'};
   const title=typeof slug==='string'&&/^[a-z0-9_-]{1,140}$/i.test(slug);
@@ -440,6 +440,9 @@ async function hikka(req,env){
     const user=await call('user/me');
     if(!user.username)return reply({error:'auth'},403);
     data=action==='me'?{username:user.username}:await call('watch/'+encodeURIComponent(user.username)+'/list'+paging,'POST',{});
+  }else if(title&&action==='franchise'&&relations===true){
+    data=await call('related/anime/'+slug+'/franchise');
+    if(!data.error)data={list:data.anime,relations:data.relations};
   }else if(title&&['details','franchise','episodes','recommendations'].includes(action)){
     data=await call('anime/'+slug+(action==='details'?'':'/'+action)+(action==='episodes'?paging:''));
   }else if(title&&(action==='watch'||action==='save')){
