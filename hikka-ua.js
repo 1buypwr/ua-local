@@ -457,7 +457,7 @@
     var allowed=new Set([slug]);
     if(Array.isArray(data.relations)){
       var bySlug=new Map(entries.map(function(a){return [a.slug,a];}));
-      var next=new Map(),extras=[],parents=[];
+      var next=new Map(),parent=new Map();
       function link(a,b){
         if(!next.has(a))next.set(a,[]);
         next.get(a).push(b);
@@ -467,19 +467,20 @@
         var a=r.slug,b=r.related_slug;
         if(!bySlug.has(a)||!bySlug.has(b))return;
         if(r.relation_type==='sequel'){link(a,b);link(b,a);}
-        else if(['summary','side_story','alternative_version'].includes(r.relation_type)){
-          var x=bySlug.get(b);
-          if(x&&['movie','ova','special','tv_special'].includes(x.media_type)){
-            extras.push([a,b]);
-            if(b===slug)parents.push(a);
-          }
+        else if(['summary','side_story','alternative_version'].includes(r.relation_type)&&
+                ['movie','ova','special','tv_special'].includes(bySlug.get(b).media_type)){
+          link(a,b);
+          parent.set(b,parent.has(b)&&parent.get(b)!==a?null:a);
         }
       });
-      // Follow seasons in both directions. A shared special must not join two series.
-      if(parents.length===1)allowed.add(parents[0]);
-      allowed.forEach(function(id){(next.get(id)||[]).forEach(function(other){allowed.add(other);});});
-      var main=new Set(allowed);
-      extras.forEach(function(pair){if(main.has(pair[0]))allowed.add(pair[1]);});
+      // Only climb from the opened extra. A shared special must not join two series.
+      var id=slug;
+      while(parent.get(id)&&!allowed.has(parent.get(id))){
+        id=parent.get(id);
+        allowed.add(id);
+      }
+      // Set.forEach visits additions too, including specials attached to other specials.
+      allowed.forEach(function(key){(next.get(key)||[]).forEach(function(other){allowed.add(other);});});
     }else{
       var keys=names(current);
       entries.forEach(function(a){

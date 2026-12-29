@@ -50,6 +50,19 @@ assert.deepEqual(slugs(spin,graph),[]);
 assert.deepEqual(slugs(b,{list:[...list,unrelated]}),['a','film','special']);
 assert.deepEqual(slugs(b,{list:[unrelated]}),[]);
 
+// Hikka groups Burn the Witch with Bleach by alternative setting.
+const bleach=series('bleach','tv',2004,'Bleach');
+const arc=series('arc','tv',2023,'Bleach: Thousand-Year Blood War - The Separation');
+const witch=series('witch','ona',2020,'Burn the Witch');
+const crossover={list:[bleach,arc,witch,series('zero','special',2023,'Burn the Witch #0.8'),
+  series('rain','special',2004,'Bleach: Memories in the Rain'),series('gotei','special',2005,'Bleach: Gotei 13')],
+  relations:[edge('bleach','arc'),edge('bleach','witch','alternative_setting'),edge('zero','witch'),
+    edge('bleach','rain','side_story'),edge('rain','gotei','side_story')]};
+assert.deepEqual(slugs(arc,crossover),['bleach','gotei','rain']);
+assert.deepEqual(slugs(arc,{list:crossover.list}),['bleach','gotei','rain']);
+assert.deepEqual(slugs(witch,crossover),['zero']);
+assert.deepEqual(slugs(crossover.list.at(-1),crossover),['arc','bleach','rain']);
+
 // Appending while native rows are still loading would skip the next recommendation.
 const dom=[],events=[],section={0:{},append(){return this;},remove(){dom.pop();}};
 let pending,controller,focus;
