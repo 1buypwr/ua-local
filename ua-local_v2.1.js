@@ -3198,6 +3198,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       field:{name:'Підключення',description:'auto — HAOS на цьому ж хості або напряму. direct — напряму. Можна вказати адресу власного UA Local із портом. Після зміни перезапустіть Lampa.'}});
     api.addParam({component:'ua_local',param:{name:'ual_auto_voices',type:'trigger',default:autoVoices},
       field:{name:'Автопошук озвучок',description:'Шукати під час відкриття картки. Після зміни перезапустіть Lampa.'}});
+    api.addParam({component:'ua_local',param:{name:'ual_auto_extended',type:'trigger',default:true},
+      field:{name:'Розширений автопошук',description:'Після швидкого пошуку по черзі перевіряти UASerials, Eneyida, KinoVezha та UAFilm. Потрібен увімкнений автопошук озвучок. Зміни діють з наступної картки.'}});
     api.addParam({component:'ua_local',param:{name:'ual_tmdb_titles',type:'trigger',default:true},
       field:{name:'Назви з TMDB',description:'Використовувати переклади й альтернативні назви під час повного пошуку.'}});
     UAKinoLib.SOURCES.forEach(function(src){
@@ -3246,7 +3248,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   function nativeFinished(){activeNative=null;nativeBusy--;setTimeout(runNative,150);}
   function request(url,opts,valid,onQueue){
     return connect().then(function(){
-      if(relay||!window.AndroidJS)return sendRequest(url,opts);
+      if(valid&&!valid())throw Error('Пошук завершено');
+      // The Android TV queue also applies when the transport uses a relay.
+      if(!window.AndroidJS&&!(Lampa.Platform&&typeof Lampa.Platform.is==='function'&&Lampa.Platform.is('android')))return sendRequest(url,opts);
       return new Promise(function(resolve,reject){
         var priority=/^https:\/\/(?:api\.)?kinostrain\.com\//i.test(url);
         if(onQueue)onQueue(true);
@@ -3659,15 +3663,22 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
     var control=Lampa.Controller;
     var autoTimer,fullQueued=false,light=false,outstanding=0,drain;
+    var scanId=0,expanding='';
     function live(){return document.body.contains(strip[0]);}
     if(previousReset)previousReset();
     function cleanup(){
       clearTimeout(autoTimer);
       run++;opening=false;
       strip.find('.ual-loading').empty();
-      fullQueued=false;
+      // Lampa can keep the old card in the DOM while opening another one.
+      scanId++;drain=null;searching=null;
+      if(loading&&!current)strip.empty();
+      loading=light=fullQueued=false;expanding='';
+      fullButton.attr('aria-busy','false');
+      strip.find('.ual-pending').empty();
       resetCard();
       if(previousReset===cleanup)previousReset=null;
+      discardClosed();
     }
     cleanup.owner=activity;previousReset=cleanup;
     function resumeCard(){
@@ -4038,6 +4049,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(statusButton);
     }
     function searchOne(src){
+      var id=scanId,stage=expanding;
       return new Promise(function(resolve){
         var settled=false,usable=false;
         checks[src.id]='Пошук…';
@@ -4066,15 +4078,19 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if(settled)return;
           settled=true;
           usable=!!hit;
-          checks[src.id]=reason||(hit?'Перевірка збігів…':'Нічого не знайдено');
+          if(id===scanId)checks[src.id]=reason||(hit?'Перевірка збігів…':'Нічого не знайдено');
           clearTimeout(timer);
           resolve(hit);
         }
         var detailPages=Object.create(null);
+        function valid(){
+          // Previously accepted results can still play when the user returns.
+          return live()&&(!settled||usable)&&(id===scanId||usable&&previousReset===cleanup);
+        }
         function fetchSearch(url,options){
-          if(!live()||(!usable&&settled))return Promise.reject(new Error('Пошук завершено'));
+          if(!valid())return Promise.reject(new Error('Пошук завершено'));
           // Give each quick provider its own bounded search + detail budget.
-          if(light&&autoCalls++>=4)return Promise.reject(Error('Ліміт автопошуку'));
+          if(light&&stage===expanding&&autoCalls++>=4)return Promise.reject(Error('Ліміт автопошуку'));
           inFlight++;
           outstanding++;
           function complete(){
@@ -4083,7 +4099,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             outstanding--;
             if(!outstanding&&drain){var cb=drain;drain=null;cb();}
           }
-          return request(url,options,function(){return live()&&(!settled||usable);},onQueue)
+          return request(url,options,valid,onQueue)
           .then(function(text){complete();return text;},function(err){complete();throw err;}).then(function(text){
             var p=detailPages[url];
             if(p){
@@ -4372,7 +4388,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         opt.attr('aria-pressed',String(s===current.season));
       });
-      container.find('.ual-pending').text(loading?(light&&!fullQueued?' · Пошук…':' · Пошук у всіх джерелах…'):'');
+      container.find('.ual-pending').text(loading?' · '+searchLabel():'');
       {
         var sources=container.find('.ual-sources'),counts=Object.create(null);
         sources.children('[data-source]').each(function(){
@@ -4571,10 +4587,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     function begin(quick){
       if(searching)return searching;
+      var id=scanId;
+      function active(){return id===scanId&&live();}
       light=!!quick;
       var anime=!!(movie.mal_id||movie.myanimelist_id||movie.source==='hikka_ua'||movie.original_language==='ja'||
         /^(ko|zh)$/.test(movie.original_language)&&Array.isArray(movie.genres)&&movie.genres.some(function(g){return g&&g.id===16;}));
       var sources=light?activeSources.filter(function(x){return x.id==='kinostrain'||x.id==='uaflix'||x.id==='kinotron'||x.id==='petlura'||anime&&x.id==='mikai';}):activeSources;
+      // petlura is UASerials.fm (already in the first pass). ufme is UAFilm.
+      var extra=light&&enabled('ual_auto_extended')?activeSources.filter(function(x){
+        return /^(uaserials|eneyida|vezha|ufme)$/.test(x.id);
+      }):[];
       // Reuse a verified KinoStrain result when expanding the quick search.
       var haveKino=pages.some(function(page){return page.hit.src.id==='kinostrain';});
       sources=sources.filter(function(x){return x.id!=='kinostrain'||!haveKino;});
@@ -4591,7 +4613,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var retry=quick?[]:alternates.slice(),scheduled=Object.create(null);
       var metadata=quick||!sources.length?Promise.resolve():optional(function(){
         return titleInfo(movie,query.serial);
-      },2000,null).then(useTitles).catch(function(){searchQuery=query;});
+      },2000,null).then(function(info){if(active())useTitles(info);}).catch(function(){if(active())searchQuery=query;});
       pages.forEach(function(page){scheduled[pageKey(page)]=true;});
       alternates=[];
       showSearch();
@@ -4600,13 +4622,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       function fetchPage(row){
         busy++;
         pageFor(row.hit,row.j).then(function(page){
-          if(!live())return;
+          if(!active())return;
           if(page.webOnly)return;
           accept(page);
           refresh();
           ready(current);
         },function(err){
-          if(!live()||!err)return;
+          if(!active()||!err)return;
           if(err.message==='Ліміт автопошуку')row.reason='Очікує повного пошуку';
           else if(err.message!=='Перевірте назву, тип і рік'){
             if(err.message!=='Інша назва або рік')checks[row.hit.src.id]=issue(err);
@@ -4621,10 +4643,21 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }).then(function(){busy--;pump();});
       }
       function pump(){
-        if(!live()){queue=[];ready(null);return;}
+        if(!active()){queue=[];ready(null);return;}
         while(busy<3&&queue.length)fetchPage(queue.shift());
         if(pending||busy)return;
         if(outstanding){drain=pump;return;}
+        // Drain both search and detail requests before starting each extra source.
+        // A manual full scan takes precedence over the rest of the second pass.
+        if(!fullQueued&&extra.length&&start[0].getClientRects().length){
+          pending=1;
+          var next=extra.shift(),first=!expanding;
+          expanding=next.id;
+          if(first)showSearch();
+          startSource(next);
+          return;
+        }
+        expanding='';
         light=false;
         loading=false;
         if(fullQueued){
@@ -4650,7 +4683,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         queue.push(row);
       }
       metadata.then(function(){
-        if(!live()){ready(null);return;}
+        if(!active()){ready(null);return;}
         retry.forEach(schedule);
         pump();
         sources.forEach(startSource);
@@ -4658,7 +4691,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       function startSource(src){
         searchOne(src).then(function(hit){
           pending--;
-          if(hit&&live()){
+          if(hit&&active()){
             hit.pages.map(function(p,j){return {hit:hit,j:j,p:p};}).sort(function(a,b){
               return identity(b.p)-identity(a.p)||(b.p.score||0)-(a.p.score||0);
             }).forEach(function(row){
@@ -4689,11 +4722,15 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       return searching;
     }
+    function searchLabel(){
+      if(!light||fullQueued)return 'Пошук у всіх джерелах…';
+      return expanding?'Розширений пошук…':'Пошук озвучок…';
+    }
     function showSearch(){
       var full=!light||fullQueued;
       fullButton.attr('aria-busy',String(full));
       if(current)paintCard();
-      else strip.text(full?'UA Local · Пошук у всіх джерелах…':'UA Local · Пошук озвучок…');
+      else strip.text('UA Local · '+searchLabel());
     }
     // Expand a running quick scan once, without changing activities.
     enter(fullButton,function(){
@@ -4720,8 +4757,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if(autoVoices)autoTimer=setTimeout(function(){if(live()&&start[0].getClientRects().length&&!current&&!alternates.length)begin(true);},1200);
   }
   Lampa.Listener.follow('activity',function(e){
-    if((e.type==='archive'||e.type==='destroy')&&previousReset&&(!e.activity||previousReset.owner===e.activity))previousReset();
-    if(e.type==='archive'||e.type==='destroy')setTimeout(discardClosed,0);
+    if(e.type!=='archive'&&e.type!=='destroy')return;
+    // Siaivo archives to the restored activity and destroys the old one later.
+    var owner=e.activity||e.object&&e.object.activity;
+    var restored=e.type==='archive'&&!e.activity;
+    if(previousReset&&(!owner||(restored?previousReset.owner!==owner:previousReset.owner===owner)))previousReset();
+    setTimeout(discardClosed,0);
   });
   Lampa.Listener.follow('full',function(e){
     if(e.type==='complite'&&e.data&&e.data.movie)attachCard(e);
