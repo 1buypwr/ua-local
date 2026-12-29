@@ -4,6 +4,9 @@ import vm from 'node:vm';
 import {setImmediate as tick} from 'node:timers/promises';
 
 const code=readFileSync(new URL('../ua-local_v2.2.js',import.meta.url),'utf8');
+assert.ok(!code.includes('view--ua-local'));
+assert.equal(code.match(/selector ual-full-search/g).length,1);
+assert.ok(code.includes('actions.prepend(fullButton)'));
 function part(from,to){
   const start=code.indexOf(from),end=code.indexOf(to,start);
   assert.ok(start>=0&&end>start,from);
@@ -16,7 +19,7 @@ const scheduler=[
   part('var autoTimer,fullQueued=', 'cleanup.owner=activity'),
   part('function searchOne(', 'var webPages='),
   part('function pageKey(', 'function results('),
-  part('function begin(quick)', 'enter(btn,function(el){\n      clearTimeout(autoTimer)')
+  part('function begin(quick)', 'if(autoVoices)autoTimer=')
 ].join('\n');
 const quick=['kinostrain','uaflix','kinotron','petlura'];
 const extra=['uaserials','eneyida','vezha','ufme'];

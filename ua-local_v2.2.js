@@ -3452,7 +3452,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         '.ual-filter[aria-pressed=true]{color:#102a32;background:#97f1dd;font-weight:600}',
         '.ual-filter.focus,.ual-filter:hover{box-shadow:0 0 0 .13em white}',
         '@media(max-width:600px){.ual-options{display:block}.ual-options small{display:block;margin:.6em 0 .2em}}',
-        '.view--ua-local svg{vertical-align:middle;margin-right:.4em}',
         '.ual-card{width:100%;min-width:0;margin-top:1em;font-size:.94em;color:#f1f6fa;box-sizing:border-box;text-align:left}',
         '.ual-card-head{display:flex;align-items:center;flex-wrap:wrap;margin-bottom:.72em}',
         '.ual-card-head small,.ual-heading{font-size:.74em;letter-spacing:.09em;font-weight:700;text-transform:uppercase;color:#c7d7e6}',
@@ -3633,9 +3632,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     styles();
     var start=actions.closest('.full-start-new,.full-start');
     if(!start.length)start=actions.parent();
-    var btn=$('<div class="full-start__button selector view--ua-local"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 3v18l15-9z"/></svg><span>UA Local</span></div>');
-    var anchor=actions.find('.view--torrent').first();
-    if(anchor.length)anchor.before(btn);else actions.append(btn);
+    var fullButton=$('<div class="full-start__button selector ual-full-search"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M5 3v18l15-9z"/></svg><span>Усі джерела</span></div>');
+    actions.prepend(fullButton);
     start.addClass('ual-host');
     var strip=$('<div class="ual-card"></div>').appendTo(start);
     var displayed=null,opening=false;
@@ -3660,7 +3658,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var activeSources=UAKinoLib.SOURCES.filter(function(s){return enabled('ual_src_'+s.id);});
     var searchQuery=query;
     query.mapping=animeMap(movie,query.serial);
-    var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=btn[0],during=false;
+    var stillCache={},current=null,searching=null,run=0,dialog=null,returnTo=fullButton[0],during=false;
     var control=Lampa.Controller;
     var autoTimer,fullQueued=false,light=false,outstanding=0,drain;
     var scanId=0,expanding='';
@@ -3687,9 +3685,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         previousReset=cleanup;
       }
     }
-    var fullButton=btn.clone().removeClass('view--ua-local').addClass('ual-full-search');
-    fullButton.find('span').text('Усі джерела');
-    actions.prepend(fullButton);
     function onCard(){
       if(!live()||!start[0].getClientRects().length)return false;
       var name=control.enabled().name;
@@ -3811,14 +3806,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           var dest;
           if(dir==='up'||dir==='down'){
             dest=cardRows(from,dir);
-            if(!dest&&dir==='up')dest=btn[0];
+            if(!dest&&dir==='up')dest=fullButton[0];
             if(!dest){resetCard();return false;}
           }else{
             cardRows.reset();
             var cells=strip.find('.selector').filter(function(){return this.getClientRects().length;});
             dest=cells[cells.index(from)+(dir==='left'?-1:1)];
           }
-          if(dest===btn[0])resetCard();
+          if(dest===fullButton[0])resetCard();
           if(dest)control.collectionFocus(dest,start);
           return true;
         });
@@ -3859,7 +3854,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         else control.toggle('content');
       }
       var target=returnTo;
-      if(!target||!start[0].contains(target)||!target.getClientRects().length)target=btn[0];
+      if(!target||!start[0].contains(target)||!target.getClientRects().length)target=fullButton[0];
       focusCard(target);
     }
     function open(title,html,target,back){
@@ -4041,7 +4036,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function showReport(){
       if(!live())return;
       if(statusButton)return;
-      statusButton=enter($('<div class="full-start__button selector ual-status"><span>Стан джерел</span></div>').insertAfter(btn),function(el){
+      statusButton=enter($('<div class="full-start__button selector ual-status"><span>Стан джерел</span></div>').appendTo(actions),function(el){
         returnTo=el;
         var labels=UAKinoLib.SOURCES.map(function(s){return s.name+' · '+stateOf(s);});
         menu('Стан джерел',labels,close,close);
@@ -4168,7 +4163,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(details.length&&query.serial)details.unshift(hit.pages[j].title);
       if(details.length)$('<div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></div>').text('На сайті ↗ · '+hit.src.name+' · '+details.join(' · ')).appendTo(webInfo);
       if(!webButton){
-        webButton=enter($('<div class="full-start__button selector ual-web"><span></span></div>').insertAfter(btn),function(el){returnTo=el;webMenu();});
+        webButton=enter($('<div class="full-start__button selector ual-web"><span></span></div>').appendTo(actions),function(el){returnTo=el;webMenu();});
         if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(webButton);
       }
       webButton.find('span').text('На сайті ↗ '+webPages.length);
@@ -4436,7 +4431,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         else if(control.collectionAppend)control.collectionAppend(fresh);
       }
       followCard();
-      if(!returnTo||!start[0].contains(returnTo))returnTo=btn[0];
+      if(!returnTo||!start[0].contains(returnTo))returnTo=fullButton[0];
     }
     function refresh(){if(live()&&current)paintCard();}
     function addAlternate(row,checkOnly){
@@ -4670,7 +4665,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         if(!quick)showReport();
         if(!current){
           if(!activeSources.length)strip.text('UA Local · Увімкніть джерела в налаштуваннях');
-          else strip.text(webPages.length?'UA Local · Доступно через кнопку «На сайті»':alternates.length?'UA Local · Перевірте інші збіги':quick?'UA Local · Для повного пошуку натисніть «Усі джерела»':'UA Local · Озвучок не знайдено · див. «Стан джерел»');
+          else if(alternates.length){
+            var altButton=enter($('<div class="ual-filter ual-alt selector" role="button">Інші збіги</div>').appendTo(strip.empty()),function(el){
+              returnTo=el;results();
+            });
+            if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(altButton);
+          }
+          else strip.text(webPages.length?'UA Local · Доступно через кнопку «На сайті»':quick?'UA Local · Для повного пошуку натисніть «Усі джерела»':'UA Local · Озвучок не знайдено · див. «Стан джерел»');
           searching=null;
         }else refresh();
         ready(current);
@@ -4741,18 +4742,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       searching=null;
       begin(false);
-    });
-    enter(btn,function(el){
-      clearTimeout(autoTimer);
-      returnTo=el;
-      if(current)return grid('voice');
-      if(alternates.length&&!searching)return results();
-      inlineLoad(begin(),function(group){
-        if(group)grid('voice');
-        else if(webPages.length)webMenu();
-        else if(alternates.length)results();
-        else close();
-      },close);
     });
     if(autoVoices)autoTimer=setTimeout(function(){if(live()&&start[0].getClientRects().length&&!current&&!alternates.length)begin(true);},1200);
   }
