@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const code=readFileSync(new URL('../ua-local_v2.2.js',import.meta.url),'utf8');
+const code=readFileSync(new URL('../ua-local_v2.3.js',import.meta.url),'utf8');
 assert.equal(code,readFileSync(new URL('../ua-local_v2.1.js',import.meta.url),'utf8'),'Installed v2.1 URLs must serve this release too');
 const part=(name,until)=>code.slice(code.indexOf('function '+name+'('),code.indexOf('function '+until+'('));
 const group=vm.runInNewContext('(function(movie,page,items,serial){var query={serial};'+
@@ -38,7 +38,7 @@ assert.deepEqual(check(tm,items('Extra',0,1,1)),[['0',1,1,1]]);
 const film=group({id:127532,method:'movie'},{type:'film'},items('Movie',1,1,1),false);
 assert.equal(film.series,false);
 assert.equal(film.groups[0].items[0].episode,null);
-console.log('OK UA Local v2.2: mixed numbering, release-specific playlists, original streams and film wrapper');
+console.log('OK UA Local v2.3: mixed numbering, release-specific playlists, original streams and film wrapper');
 
 // Standalone Hikka releases. Some providers return identifiers only on the player response.
 const clover={source:'hikka_ua',slug:'black-clover-2nd-season-5bb077',mal_id:61967,

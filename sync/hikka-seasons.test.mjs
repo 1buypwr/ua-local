@@ -124,3 +124,22 @@ assert.equal(env.summary(tmSolo).count,13);
 assert.equal(env.summary(one).count,0);
 assert.equal(env.summary(two).count,13);
 console.log('OK flat TMDB, KB, MAL cross-catalog timeline, marks and undo');
+
+// Mashle has a pending 25th TMDB entry, two released cours and independent Hikka cards.
+times.clear();
+const mash=env.releaseCard({id:204832,name:'Mashle',source:'tmdb',number_of_seasons:1,number_of_episodes:25,
+  last_episode_to_air:{season_number:1,episode_number:24},seasons:[{season_number:1,episode_count:25}]});
+const mashKB={...mash,id:'kb_319653',source:'kbua_channels'};
+const mashHikka=adapt({...base,slug:'mashle-2nd-season-bd3377',mal_id:55813,title_ua:'Машл - 2 сезон',title_en:'Mashle Season 2',episodes_total:12});
+toggle(mashHikka,'Сезон 2');
+assert.equal(env.summary(mash).count,12);
+assert.equal(env.summary(mashKB).count,12);
+assert.equal(env.summary(mash).next.s,1);
+toggle(mash,'Сезон 1');
+assert.equal(env.summary(mashKB).count,24);
+assert.equal(env.status(mash),'viewed');
+open(mash);select('↩ Скасувати останню зміну');
+assert.equal(env.summary(mash).count,12);
+assert.equal(env.summary(mashHikka).count,12);
+assert.equal(env.summary(mash).next.s,1);
+console.log('OK Mashle: Hikka season, TMDB and KB totals, status and undo');

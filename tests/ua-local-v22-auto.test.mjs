@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {setImmediate as tick} from 'node:timers/promises';
 
-const code=readFileSync(new URL('../ua-local_v2.2.js',import.meta.url),'utf8');
+const code=readFileSync(new URL('../ua-local_v2.3.js',import.meta.url),'utf8');
 assert.ok(!code.includes('view--ua-local'));
 assert.equal(code.match(/selector ual-full-search/g).length,1);
 assert.ok(code.includes('actions.prepend(fullButton)'));
@@ -89,4 +89,24 @@ for(const manual of ['kinotron','uaserials']){
   assert.deepEqual(result.auto,manual==='kinotron'?quick:[...quick,'uaserials']);
   assert.deepEqual(result.full,all);
 }
-console.log('OK UA Local 2.2: sequential second pass, Android queue, toggles, cancellation and manual search');
+console.log('OK UA Local 2.3: sequential second pass, Android queue, toggles, cancellation and manual search');
+
+// AnimeON is opt-in through both the provider and the sequential second pass.
+assert.deepEqual((await scan({ids:['kinostrain','animeon'],anime:true})).auto,['kinostrain','animeon']);
+assert.deepEqual((await scan({ids:['kinostrain','animeon']})).auto,['kinostrain']);
+assert.deepEqual((await scan({ids:['kinostrain','animeon'],anime:true,extended:false})).auto,['kinostrain']);
+
+// Switching to a later season must not open a new search or reuse the first playlist.
+const kino={url:'https://kinostrain.com/series/season-1',season:1};
+const hit={src:{id:'kinostrain'},pages:[kino]},seen=[];
+const owner=()=>{};
+let later;
+const ctx={pages:[{p:kino,hit}],query:{kinoSeasons:[1,2,3,4,5]},scanId:1,current:{season:'4'},
+  previousReset:owner,cleanup:owner,kinoTimer:null,live:()=>true,variants:()=>[],refresh(){},accept(){},
+  setTimeout:f=>{later=f;},clearTimeout(){},pageFor:async (h,i)=>{seen.push(h.pages[i].url);return {};}};
+vm.runInNewContext(part('function fetchSelectedSeason(','function chooseSeason('),ctx);
+ctx.fetchSelectedSeason('4');later();await tick();
+assert.deepEqual(seen,['https://kinostrain.com/series/season-4']);
+ctx.current.season='5';ctx.fetchSelectedSeason('5');ctx.scanId++;later();await tick();
+assert.equal(seen.length,1);
+console.log('OK AnimeON settings and KinoStrain lazy season selection with cancellation');
