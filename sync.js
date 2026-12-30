@@ -1,4 +1,4 @@
-// Sync 1.7.0 — Lampa / Siaivo
+// Sync 1.7.1 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -1180,14 +1180,18 @@
   }
   function startStatus(e,external){
     if(!external)playInfo=null;
-    if(!e||e.trailer||e.iptv)return;
-    var c=e&&(e.card||e.movie);
-    if(!c&&L.Activity&&L.Activity.active){
-      var a=L.Activity.active();c=a&&(a.movie||a.card);
+    if(!e||e.trailer||e.youtube||e.iptv)return;
+    var c=e.card&&e.card.id?e.card:e.movie;
+    if((!c||!c.id)&&L.Activity&&L.Activity.active){
+      var a=L.Activity.active();c=a&&(a.movie&&a.movie.id?a.movie:a.card);
     }
-    if(!c||!c.id||!e)return;
+    if(!c||!c.id)return;
     if(panel&&cardKey(panel.c)===cardKey(c))c=panel.c;
     var t=e&&e.timeline||{};
+    // Android sends external after handing off the URL and may never send
+    // timeupdate. The title is known even when the episode cannot be mapped.
+    var history=!e.no_history&&!e.noHistory&&!e.stop_recording&&(!t.stop_recording||t.syncUnknown);
+    if(external&&history)recordHistory(c);
     var ep=series(c)?localEpisode(c,e.season!=null?e.season:t.season,+(e.episode||t.episode)):null;
     // External players can open an episode without sending any timeupdate.
     if(ep&&ep.s>0&&!t.syncUnknown&&!t.stop_recording&&setting('auto')&&setting('series')&&!status(c)){
@@ -1199,11 +1203,26 @@
       if(playing)playing.stop_recording=true;
       playing=null;return;
     }
-    playInfo={c:c,s:ep?ep.s:0,n:ep?ep.n:0,key:cardKey(c)};
+    playInfo={c:c,s:ep?ep.s:0,n:ep?ep.n:0,key:cardKey(c),history:history};
     if(ep&&playing&&!playing.stop_recording&&!playing.waiting_for_user){
       var scoped=playerTimeline(c,ep.s,ep.n);
       if(playing.hash!==scoped.hash&&Object.isExtensible(playing))Object.assign(playing,scoped);
     }
+  }
+  function recordHistory(c){
+    if(!setting('history')||!F||!F.add)return;
+    var cloud=L.Account&&L.Account.Permit&&L.Account.Permit.sync;
+    var ids=!cloud&&F.full&&(F.full()||{}).history;
+    // Another player plugin may already have inserted the same title.
+    if(Array.isArray(ids)){
+      if(ids.length&&String(ids[0])===String(c.id))return;
+      var existing=ids.find(function(id){return String(id)===String(c.id);});
+      if(existing!=null&&existing!==c.id)c=Object.assign({},c,{id:existing});
+    }else if(F.check&&(F.check(c)||{}).history)return;
+    var limit=Number(S.get('history_limit',0));
+    // Only pass an explicit cap. Older cores have no history_limit setting.
+    if(Number.isSafeInteger(limit)&&limit>0&&Array.isArray(ids)&&ids.length<=limit)F.add('history',c,limit);
+    else F.add('history',c);
   }
   function track(e){
     var p=playInfo;
@@ -1213,7 +1232,7 @@
     if(tv&&p.s===0)return;
     if(!p.started){
       p.started=true;
-      if(setting('resume')&&setting('history')&&!F.check(p.c).history)F.add('history',p.c);
+      if(p.history)recordHistory(p.c);
       if(!tv&&setting('auto')&&status(p.c)!=='viewed')change(p.c,'look');
     }
     if(!setting('auto')||tv&&!setting('series'))return;
@@ -1570,7 +1589,7 @@
     rememberPlan(data,false);
     if(panel&&panel.refreshLayout)panel.refreshLayout();
   }
-  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.0',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
+  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.1',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
     if(playerProfile!==profile()||!playing||!dirty||playing.stop_recording||playing.waiting_for_user)return;
@@ -1680,7 +1699,7 @@
   param('keep_book','Зберігати закладки','trigger',null,'Якщо вимкнути, завершення перегляду прибере картку із закладок.');
   param('server','Адреса Worker','input',null,'https://…workers.dev');
   param('progress','Позиція перегляду','trigger');
-  param('history','Історія','trigger');
+  param('history','Історія','trigger',null,'Додавати картку при передачі відео зовнішньому програвачу або на початку відтворення у Lampa. Працює окремо від «Продовжити перегляд».');
   param('bookmarks','Закладки','trigger');
   param('startup','Синхронізація при запуску','trigger');
   param('pair','Підключити Telegram','button',pair,'Надішліть боту /pair. Після прив’язки почнеться обмін увімкненими даними.');

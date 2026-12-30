@@ -94,7 +94,7 @@ full.items.at(-1).destroy();
 assert.equal(dom.length,0);
 
 const tags=new Map(),changes=[],disabled=new Set();
-const sync={panel:null,playInfo:null,playing:null,L:{},setting:k=>!disabled.has(k),
+const sync={F:null,panel:null,playInfo:null,playing:null,L:{},setting:k=>!disabled.has(k),
   status:c=>tags.get(c.id),change(c,v){tags.set(c.id,v);changes.push(c.id);},
   cardKey:c=>c.id,localEpisode:(c,s,n)=>n>0?{s:s??1,n}:null,note(){}};
 vm.runInNewContext(part('sync','function series(c)','function cardKey(')+
@@ -126,6 +126,49 @@ for(const external of [true,false]){
 }
 assert.deepEqual(changes,['hua_b',5]);
 console.log('OK home filters, slider wrapping, Hikka releases, internal and external episode starts');
+
+// Simulate a native player that never reports a duration, position or pause.
+// Lampa inserts a new ID at the front and moves an existing one on replay.
+{
+ const history=Array.from({length:240},(_,i)=>i+1),writes=[];
+ const card=id=>({id,source:'tmdb',title:'Movie '+id});
+ const ctx={...sync,playing:null,playInfo:null,setting:k=>!['resume','auto'].includes(k),
+  S:{get:(k,d)=>k==='history_limit'?'1000':d},L:{Activity:{active:()=>({movie:card(242)})}},
+  F:{full:()=>({history}),add(tag,c,limit){
+   assert.equal(tag,'history');
+   const index=history.indexOf(c.id);
+   if(index>=0)history.splice(index,1);
+   history.unshift(c.id);
+   if(limit&&history.length>limit)history.length=limit;
+   writes.push(c.id);
+  }}};
+ vm.runInNewContext(part('sync','function series(c)','function cardKey(')+
+   part('sync','function startStatus(','function audioMenu('),ctx);
+ ctx.startStatus({card:card(241)},true);
+ assert.deepEqual([history[0],history.length,Math.ceil(history.length/20)],[241,241,13]);
+ ctx.startStatus({movie:card(241)},true);
+ assert.deepEqual(writes,[241]);
+ ctx.startStatus({},true);
+ ctx.startStatus({card:card('12')},true);
+ assert.deepEqual(history.slice(0,3),[12,242,241]);
+ assert.equal(history.length,242);
+ for(const e of [{trailer:true},{iptv:true},{youtube:true},{no_history:true},{timeline:{stop_recording:true}}]){
+  ctx.startStatus({...e,card:card(243)},true);
+ }
+ assert.equal(history[0],12);
+ ctx.startStatus({card:{id:'hua_show',name:'Show',source:'hikka_ua'},timeline:{syncUnknown:true,stop_recording:true}},true);
+ assert.equal(history[0],'hua_show');
+ ctx.startStatus({card:card(244)},false);
+ ctx.track({current:0,duration:60});assert.equal(history[0],'hua_show');
+ ctx.track({current:1,duration:60});assert.equal(history[0],244);
+ ctx.setting=()=>false;
+ ctx.startStatus({card:card(245)},true);assert.equal(history[0],244);
+ ctx.setting=k=>k==='history';
+ history.splice(0,history.length,...Array.from({length:1000},(_,i)=>i+1));
+ ctx.startStatus({card:card(1001)},true);
+ assert.equal(history.length,1000);assert.equal(history[0],1001);assert.equal(history.at(-1),999);
+}
+console.log('OK Sync external handoff, replays, active card, opt-out, 13th page and 1000-card limit');
 
 // TV artwork is loaded one frame at a time, without hiding the native layer on failure.
 {

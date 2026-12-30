@@ -69,7 +69,11 @@ try{
   }
   const a=await device();
   a.events.add({where:'book',card:{id:12,title:'Demo',url:'private'}});
-  a.events.add({where:'history',card:{id:13}});
+  // Android can hand off playback without ever sending a timeupdate.
+  a.events.external({card:{id:13,title:'External'},url:'https://private.invalid/movie'});
+  a.events.external({movie:{id:13,title:'External'}});
+  assert.deepEqual(a.full.history,[13]);
+  assert.equal(a.state().pending['f:history:tmdb:movie:13'].card.title,'External');
   a.events.update({data:{hash:'987',road:{time:0,duration:0,percent:100,season:2,episode:3,card:'tv_12'}}});
   a.events.start({timeline:{hash:'123',time:5077,duration:11000,percent:46,season:3,episode:7,card:'tv:12'}});
   a.events.timeupdate({current:5077,duration:11000});
