@@ -43,8 +43,40 @@ function start(files,overrides={}){
     if(r.ok)return r.ok(data);
     r.responseText=JSON.stringify(data);r.status=200;r.onload();
   }
-  return {Lampa,sources,rows,buttons,settings,events,queue,details,reply,menu:()=>menu};
+  return {Lampa,HikkaUA:ctx.HikkaUA,sources,rows,buttons,settings,events,queue,details,reply,menu:()=>menu};
 }
+{
+  let enter,active,primary='kbua_channels',aborted=0;
+  const sidebar={length:1,first(){return this;},append(){},on(_,fn){enter=fn;}};
+  const {Lampa,HikkaUA,sources,events}=start(['hikka-ua','hikka-ua-menu'],{
+    $:selector=>selector==='.hua-sidebar'?{length:0}:sidebar
+  });
+  Lampa.Storage.field=()=>primary;
+  Lampa.Lang={translate:()=>'Головна'};
+  Lampa.Activity={active:()=>active,push:p=>{active=p;}};
+  const home=()=>events.menu.forEach(fn=>fn({type:'action',action:'main',abort(){aborted++;}}));
+  for(const open of [HikkaUA.open,enter]){
+    open();
+    assert.equal(active.component,'category','Home refreshes the current provider on main');
+    assert.equal(active.source,'hikka_ua');
+    sources.hikka_ua.category(active,tasks=>assert.equal(tasks.length,5));
+    home();
+    assert.equal(aborted,0,'Leave normal navigation to Lampa');
+  }
+  for(const source of ['kbua_channels','tmdb','cub']){
+    primary=source;
+    active={component:'main',source:'hikka_ua'};
+    home();
+    assert.equal(active.component,'main');
+    assert.equal(active.source,source,'Home must leave a restored legacy Hikka tab');
+    home();
+  }
+  primary='hikka_ua';
+  active={component:'main',source:'hikka_ua'};
+  home();
+  assert.equal(aborted,3,'Do not override an explicitly selected Hikka home');
+}
+console.log('OK Hikka sidebar, direct open, legacy Home and selected primary source');
 const detail={id:301,slug:'example',type_tmdb:2,themoviedb_id:45,name_uk:'Приклад',number_of_episodes:9};
 for(const files of [['kb'],['d'],['d','kb']]){
   storage.clear();

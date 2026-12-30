@@ -849,11 +849,28 @@
       search();
     },done);
   }
+  // Lampa refreshes the active source on Home if its component is already
+  // "main". Only the configured home source should use that component.
+  function openTab(){
+    L.Activity.push({component:'category',source:source,url:'',title:'Hikka UA',page:1});
+  }
+  function legacyHome(e){
+    // Older sidebar scripts and saved sessions can still open Hikka as main.
+    if(!e||e.type!=='action'||e.action!=='main'||typeof e.abort!=='function')return;
+    var current=L.Activity.active();
+    if(!current||current.component!=='main'||current.source!==source)return;
+    var home=S.field('source');
+    if(!home||home===source)return;
+    var title=L.Lang.translate('title_main')+' - '+home.toUpperCase();
+    e.abort();
+    L.Activity.push({component:'main',source:home,url:'',title:title,page:1});
+  }
   function init(){
     if(!L.Api||!L.Api.sources||L.Api.sources[source])return;
     var provider={main:function(p,ok,fail){return feed(p,ok,fail,true);},category:feed,list:list,full:full,seasons:seasons,getBackdrop:getBackdrop,search:search,discovery:discovery,
       clear:function(){cancelFull();},menu:function(p,ok){ok([]);},menuCategory:function(p,ok){ok([]);}};
     L.Api.sources[source]=provider;
+    L.Listener.follow('menu',legacyHome);
     registerChannels();
     var choices=L.Params.values.source||{tmdb:'TMDB'};
     choices[source]='Hikka UA';L.Params.select('source',choices,(L.Params.defaults||{}).source||'tmdb');
@@ -916,6 +933,6 @@
     }
     return latest?{name:c.name,slug:a.slug,provider:'Hikka UA',last_episode_to_air:latest}:null;
   }
-  window.HikkaUA={version:'1.1',release:release,manageChannels:manageChannels,open:function(){L.Activity.push({component:'main',source:source,url:'',title:'Hikka UA',page:1});}};
+  window.HikkaUA={version:'1.1',release:release,manageChannels:manageChannels,open:openTab};
   if(window.appready)init();else L.Listener.follow('app',function(e){if(e.type==='ready')init();});
 })(window.Lampa);

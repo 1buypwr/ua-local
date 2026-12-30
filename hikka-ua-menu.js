@@ -14,7 +14,7 @@
         L.Noty.show('Спочатку підключіть Hikka UA');
         return;
       }
-      L.Activity.push({url:'', title:'Hikka UA', component:'main', source:'hikka_ua', page:1});
+      L.Activity.push({url:'', title:'Hikka UA', component:'category', source:'hikka_ua', page:1});
     });
     menu.append(button);
   }
