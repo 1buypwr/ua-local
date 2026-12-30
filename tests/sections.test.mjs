@@ -499,13 +499,13 @@ console.log('OK Skin Back restores the original settings controller for all thre
  assert.equal(art.frameRef({source:'hikka_ua',method:'movie',mal_id:49310}),null);
  const host={insertBefore(layer){this.layer=layer;}};
  const img={parentNode:host,naturalWidth:500,naturalHeight:750,classList:{add(k){this.hidden=k;}}};
- const active={};
- Object.assign(art,{current:()=>active,rootOf:a=>a,one:()=>img,
+ const active={classList:new Set()};
+ Object.assign(art,{current:()=>active,rootOf:a=>a,one:(root,selector)=>selector==='img.full-start__background'?img:host,
   el:(tag,cls)=>{if(tag==='img'){const next={};images.push(next);return next;}
    return {classList:{contains:k=>cls.split(' ').includes(k),add(k){this.added=k;}},appendChild(i){this.image=i;}};}});
  vm.runInNewContext(part('skin','function detailBackground(','function fullScreen('),art);
  const changes=[];
- art.L.Background={change:url=>changes.push(url)};
+ art.L.Background={change:url=>changes.push(url),immediately:url=>changes.push(url)};
  art.config.backdrop=false;
  const c=Object.freeze({source:'tmdb',id:1170608,kinobaza_id:340832,method:'movie',poster_path:'/poster.jpg',backdrop_path:'/dune.jpg'});
  art.detailBackground({root:active,c},{});
@@ -514,16 +514,25 @@ console.log('OK Skin Back restores the original settings controller for all thre
  images.shift().onerror();
  finish();
  assert.equal(host.layer.image.src,'https://image.tmdb.org/t/p/w780/dune.jpg');
- assert.deepEqual(changes,[host.layer.image.src]);
+ assert.deepEqual(changes,[],'A page backdrop must not also paint Lampa’s global canvas');
  assert.equal(img.classList.hidden,'sk-behind-frame');
  assert.equal(host.layer.classList.added,'loaded');
+ assert.equal(active.classList.size,0);
  art.detailBackground({root:{},c:{source:'hikka_ua',method:'tv',mal_id:37510}},{});
  assert.equal(requests[0].path,'tv/67075');
  requests.shift().ok({id:67075,backdrop_path:'/mob.jpg'});
  finish();
- assert.equal(changes.length,1,'A background response cannot change another page');
+ assert.equal(changes.length,0,'A background response cannot change another page');
+ art.config.backdrop=true;
+ art.detailBackground({root:active,c},{});
+ assert.equal(active.classList.size,0,'Keep the native background until the new frame is ready');
+ finish();
+ assert.ok(host.layer.classList.contains('sk-detail-art'));
+ assert.ok(active.classList.has('sk-frame-base'));
+ assert.match(host.layer.image.src,/dune\.jpg$/);
+ assert.deepEqual(changes,[],'Framed artwork must also stay local to the card');
 }
-console.log('OK Skin Hikka season IDs and KB page backdrop with the decorative frame disabled');
+console.log('OK Skin Hikka season IDs and KB backdrops in both modes without a second canvas');
 
 {
  const {requests,open,finish,images}=skinArtTest();

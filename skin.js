@@ -194,9 +194,12 @@ var markup=
 ".sk-detail.sk-edge .sk-detail-art{border-radius:0}\n" +
 ".sk-detail.sk-edge>.ual-card{padding-left:4vw;padding-right:4vw}\n" +
 "@media(min-width:791px) and (orientation:landscape){\n" +
-"img.full-start__background,.full-start__background.sk-page-art{left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 38%}\n" +
-".sk-page-art{max-height:100vh;overflow:hidden;pointer-events:none}.sk-page-art>.sk-background{object-position:50% 38%}\n" +
-".full-start__background.sk-behind-frame{opacity:0!important}\n" +
+"img.full-start__background{left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 38%}\n" +
+".full-start__background.sk-page-art{position:fixed;left:0;top:0;width:100%;height:100vh;overflow:hidden;pointer-events:none;background:#080c13;-webkit-mask-image:none;mask-image:none;transition:none;animation:none!important}\n" +
+".full-start__background.sk-page-art.loaded{opacity:1}.sk-page-art>.sk-background{object-position:50% 38%;transition:opacity .3s}.sk-page-art.dim>.sk-background{opacity:.28}\n" +
+".sk-page-art:after{content:\"\";position:absolute;left:0;top:0;width:100%;height:100%;background:linear-gradient(90deg,rgba(6,9,16,.83),rgba(6,9,16,.58) 32%,rgba(6,9,16,.09) 72%),linear-gradient(180deg,rgba(4,7,13,.72),rgba(4,7,13,0) 24%,rgba(4,7,13,.06) 48%,rgba(4,7,13,.9))}\n" +
+".sk-frame-base:before{content:\"\";position:fixed;top:0;left:0;width:100%;height:100vh;pointer-events:none;z-index:-1;background:#080c13}\n" +
+".full-start__background.sk-behind-frame{visibility:hidden!important;opacity:0!important}\n" +
 ".sk-detail .full-start-new__title,.sk-detail .full-start__title,.sk-detail .sk-story,.sk-scene .sk-heading{text-shadow:0 .04em .22em #000c}\n" +
 ".sk-detail:not(.sk-edge) .full-start-new__body,.sk-scene.sk-with-image{min-height:52vh}\n" +
 ".sk-detail-art>.sk-background,.sk-scene>.sk-background,.sk-hero-bg>.sk-background{left:auto;right:0;width:auto;max-width:100%;min-width:68%;height:100%;object-fit:cover;object-position:50% 32%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 30%);mask-image:linear-gradient(90deg,transparent,#000 30%)}\n" +
@@ -979,8 +982,8 @@ function fitDetail(box,root){
  box.style.setProperty('--sk-inset',inset+'px');
  box.style.setProperty('--sk-room',Math.max(0,room)+'px');
 }
-// The page backdrop sits outside the scrollable card. Keep Lampa's native
-// mask and dim-on-scroll behaviour without replacing the catalog's img.src.
+// Keep artwork local to this activity. Lampa's global canvas uses a different
+// crop and outlives the card. Dim the image over an opaque base on scroll.
 function detailBackground(a,box){
  var native=one(a.root,'img.full-start__background'),layer;
  if(config.backdrop){
@@ -993,10 +996,9 @@ function detailBackground(a,box){
   layer=el('div','full-start__background sk-page-art');
   host.insertBefore(layer,host.firstChild);
  }
- if(!catalogFrame(layer,a.c,'detail',native,function(img){
+ if(!catalogFrame(layer,a.c,'detail',native,function(){
   if(layer.classList.contains('sk-page-art'))layer.classList.add('loaded');
-  if(catalogCard(a.c)&&rootOf(current())===a.root&&L.Background&&L.Background.change)
-   L.Background.change(img.src);
+  else if(catalogCard(a.c))a.root.classList.add('sk-frame-base');
  })){
   remove(layer);box.classList.add('sk-clear');
  }
@@ -1029,6 +1031,7 @@ function fullScreen(a){
  if(line&&config.badge&&videoQuality(c))el('div','sk-quality sk-detail-q',videoQuality(c),line);
 }
 function clearDetails(){
+ all(d,'.sk-frame-base').forEach(function(n){n.classList.remove('sk-frame-base');});
  all(d,'.sk-behind-frame').forEach(function(n){n.classList.remove('sk-behind-frame');});
  all(d,'.sk-detail').forEach(function(n){
   n.classList.remove('sk-detail','sk-mono','sk-lit','sk-clear','sk-zoom','sk-edge');
