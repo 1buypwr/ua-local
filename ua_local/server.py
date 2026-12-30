@@ -13,7 +13,7 @@ from urllib.parse import urlsplit, parse_qs
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError
 
-VERSION = "2.3.1"
+VERSION = "2.3.2"
 CLIENT_VERSION = "2.3"
 print(f"UA Local HAOS {VERSION}: starting", flush=True)
 options = Path('/data/options.json')

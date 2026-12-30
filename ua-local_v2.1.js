@@ -153,6 +153,24 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }(typeof window.URL === 'function' ? window.URL : function () {
     throw new Error('no URL');
   });
+  // PlayerJS may return an opaque value instead of a media URL. Never make
+  // one into a host name or a path. Only resolve identifiable relative files.
+  function mediaUrl(value, base, subtitle) {
+    if (typeof value !== 'string') return '';
+    var link = value.trim();
+    if (!link || /[\\\x00-\x1f]/.test(link)) return '';
+    if (link.indexOf('//') === 0) link = 'https:' + link;
+    try {
+      if (!/^https?:\/\/[^/?#\s]/i.test(link)) {
+        var ext = subtitle ? /\.(vtt|srt|ass|ssa|ttml)$/i : /\.(m3u8|mp4|mpd|m4v|webm|mkv|mov|ts)$/i;
+        if (!base || /^[a-z][a-z\d+.-]*:/i.test(link) || !ext.test(link.split(/[?#]/)[0])) return '';
+        link = new URL(link, base).href;
+      }
+      var parsed = new URL(link);
+      if (!/^https?:$/.test(parsed.protocol) || !parsed.hostname || /^x\.?$/i.test(parsed.hostname)) return '';
+      return parsed.href;
+    } catch (e) { return ''; }
+  }
   var UAKinoLib = function () {
     var __modules = {
       "lib/client.js": [{
@@ -947,37 +965,31 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             return c === 'n' ? '\n' : c;
           });
         }
-        function parseQualities(str) {
+        function parseQualities(str, base) {
           var out = {};
           String(str || '').split(/,(?=\s*(?:\[|https?:|\/\/))/).forEach(function (part) {
             var m = part.trim().match(/^\[([^\]]*)\](.+)$/);
-            if (m) {
-              m[2].split(' or ').forEach(function (u) {
-                if (!out[m[1]]) out[m[1]] = absolute(u.trim(), 'https://x');
-              });
-            } else if (part.trim()) {
-              out.auto = absolute(part.trim().split(' or ')[0], 'https://x');
-            }
+            var label = m && m[1] || 'auto';
+            if (out[label]) return;
+            (m ? m[2] : part).split(/\s+or\s+/i).some(function (u) {
+              var link = mediaUrl(u, base);
+              if (link) out[label] = link;
+              return !!link;
+            });
           });
           return out;
         }
-        function parseSubtitles(str) {
+        function parseSubtitles(str, base) {
           if (!str) return [];
           return String(str).split(/,(?=\s*\[)/).map(function (part) {
             var m = part.trim().match(/^\[([^\]]*)\](.+)$/);
-            return m ? {
-              label: m[1],
-              url: absolute(m[2].trim(), 'https://x')
-            } : {
-              label: 'Субтитри',
-              url: absolute(part.trim(), 'https://x')
-            };
+            return {label: m ? m[1] : 'Субтитри', url: mediaUrl(m ? m[2] : part, base, true)};
           }).filter(function (s) {
-            return /^https?:/.test(s.url);
+            return !!s.url;
           });
         }
-        function toStream(file, subtitle) {
-          var q = parseQualities(file);
+        function toStream(file, subtitle, base) {
+          var q = parseQualities(file, base);
           var keys = Object.keys(q);
           if (!keys.length) return null;
           var best = keys.slice().sort(function (a, b) {
@@ -987,7 +999,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             url: q[best],
             quality: keys.length > 1 ? q : null,
             qualityLabel: best,
-            subtitles: parseSubtitles(subtitle)
+            subtitles: parseSubtitles(subtitle, base)
           };
         }
         function flatten(nodes, path, out) {
@@ -1565,14 +1577,14 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                                   season: seasonOf(f.path.join(' ')),
                                   title: f.title,
                                   episode: episodeOf(f.title),
-                                  stream: toStream(f.file, f.subtitle)
+                                  stream: toStream(f.file, f.subtitle, url)
                                 };
                               }).filter(function (i) {
                                 return i.stream;
                               })
                             });
                           case 14:
-                            s = toStream(p.file, p.subtitle);
+                            s = toStream(p.file, p.subtitle, url);
                             if (s) {
                               _context8.n = 15;
                               break;
@@ -1878,13 +1890,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                                     season: seasonOf(f.path.join(' ')) || season,
                                     title: f.title,
                                     episode: episodeOf(f.title),
-                                    stream: toStream(f.file, f.subtitle)
+                                    stream: toStream(f.file, f.subtitle, url)
                                   };
                                 }).filter(function (i) {
                                   return i.stream;
                                 });
                               } else if (inline) {
-                                st = toStream(inline.file, inline.subtitle);
+                                st = toStream(inline.file, inline.subtitle, url);
                                 if (st) items.push({
                                   group: name,
                                   season: season,
@@ -3531,6 +3543,23 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     if(/(?:^|[^a-z0-9])(?:fhd|full[ -]?hd|1080p?|1920x1080)(?![a-z0-9])/i.test(text))return 1080;
     return /(?:^|[^a-z0-9])(?:hd|720p?|1280x720)(?![a-z0-9])/i.test(text)?720:0;
   }
+  // Direct catalog items and cached playlists can bypass the PlayerJS parser.
+  // Lampa may use a saved quality instead of the default URL.
+  function playerStream(stream){
+    var url=mediaUrl(stream&&stream.url),quality={},labels=[];
+    if(!stream)return null;
+    Object.keys(stream.quality||{}).forEach(function(label){
+      var link=mediaUrl(stream.quality[label]);
+      if(link&&label!=='__proto__'){quality[label]=link;labels.push(label);}
+    });
+    if(!url&&labels.length)url=quality[labels.sort(function(a,b){return resolution(b)-resolution(a);})[0]];
+    if(!url)return null;
+    var result=Object.assign({},stream,{url:url,quality:labels.length?quality:null});
+    if(Array.isArray(stream.subtitles))result.subtitles=stream.subtitles.filter(function(sub){
+      return sub&&mediaUrl(sub.url);
+    });
+    return result;
+  }
   function streamHeight(stream){
     if(!stream)return 0;
     var hint=(String(stream.url||'').split('?')[0].match(/(?:^|[/_.-])(2160p|1080p|720p|4k)(?=[/_.-]|$)/i)||[])[1];
@@ -4600,6 +4629,17 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function siblings(g){
       return variants(g.season).filter(function(v){return v.label===g.label;});
     }
+    // Two spellings of one studio on KinoStrain can point to different players.
+    // Keep both choices visible. Never match subtitles or a different release.
+    function kinoBackups(group,item){
+      var page=group.page;
+      if(page.hit.src.id!=='kinostrain'||!page.series||!group.season||item.episode==null)return [];
+      function sameStudio(g){return /^(takozvuchimo|так,\s*озвучимо!)$/i.test(g.label);}
+      if(!sameStudio(group))return [];
+      return page.groups.filter(function(g){
+        return g.season===group.season&&g.label!==group.label&&sameStudio(g)&&g.numbers[item.episode];
+      });
+    }
     function voiceButton(g){
       var button=$('<div class="ual-filter ual-voice selector" role="button"><span></span><em></em></div>');
       button.attr('data-ual-voice',g.key).find('span').text(g.voice);
@@ -4754,7 +4794,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var attemptId=run+1,session={},selected=m;
         function resolveEpisode(group,index,initial){
           var item=group.items[index],series=group.page.series;
-          var options=[group].concat(siblings(group).filter(function(g){
+          var options=[group].concat(kinoBackups(group,item),siblings(group).filter(function(g){
             return g!==group&&g.page.series===series&&(!series||(item.episode!=null&&group.season!==''));
           }));
           function valid(){return initial?run===attemptId&&live():playlistSession===session;}
@@ -4768,8 +4808,18 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
               var entry=bucket&&(item.episode==null?bucket.items[index]:bucket.items.filter(function(e){return e.episode===item.episode;})[0]);
               if(!entry)throw Error('Ця серія недоступна');
               return Promise.resolve(entry.stream||origin.hit.online.stream(entry.url,entry.referrer||origin.p.url)).then(function(stream){
-                if(stream&&stream.items&&stream.items.length)stream=stream.items[0].stream;
-                if(!stream||!/^https?:\/\//i.test(stream.url))throw Error('Немає прямого посилання');
+                if(stream&&stream.items&&stream.items.length){
+                  var tracks=stream.items;
+                  if(series&&origin.hit.src.id==='kinostrain'&&item.episode!=null){
+                    tracks=tracks.filter(function(t){
+                      return (t.season==null||+t.season===+candidate.season)&&
+                        (t.episode==null?stream.items.length===1:+t.episode===+item.episode);
+                    });
+                  }
+                  stream=tracks[0]&&tracks[0].stream;
+                }
+                stream=playerStream(stream);
+                if(!stream)throw Error('Немає прямого посилання');
                 return {stream:stream,entry:entry,choice:candidate};
               });
             }).catch(function(err){
@@ -4787,7 +4837,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           if(s.quality)video.quality=s.quality;
           if(s.subtitles)video.subtitles=s.subtitles;
           if(result.skips.length)video.segments={skip:result.skips};
-          if(result.choice!==selected)Lampa.Noty.show('UA Local · '+result.choice.page.hit.src.name);
+          if(result.choice!==selected)Lampa.Noty.show('UA Local · '+result.choice.page.hit.src.name+
+            (result.choice.label!==selected.label?' · резервний плеєр':''));
           var h=streamHeight(s);
           if(h>result.choice.height){result.choice.height=h;if(live())paintCard();}
         }
@@ -4823,8 +4874,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           // External players accept only resolved strings. Keep the lazy list for Lampa.
           first.playlist=list.map(function(v,i){
             if(i===n)return Object.assign({},v);
-            var s=entries[i].stream;
-            if(s&&/^https?:\/\//i.test(s.url))return Object.assign({},v,{url:s.url,quality:s.quality,subtitles:s.subtitles});
+            var s=playerStream(entries[i].stream);
+            if(s)return Object.assign({},v,{url:s.url,quality:s.quality,subtitles:s.subtitles});
           }).filter(Boolean);
           session.external=first.playlist;session.list=list;
           playlistSession=session;
