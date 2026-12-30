@@ -1,8 +1,8 @@
-/* Skin 1.0.0 · автономне оформлення Lampa / Siaivo · 1buypwr */
+/* Skin 1.0.1 · автономне оформлення Lampa / Siaivo · 1buypwr */
 (function (w, d) {
 'use strict';
 if(w.__uaSkinV1)return;
-var app=w.__uaSkinV1={version:'1.0.0'}, L=w.Lampa, attempts=0, ready=false;
+var app=w.__uaSkinV1={version:'1.0.1'}, L=w.Lampa, attempts=0, ready=false;
 var key='ua_skin_', config={}, defaults={}, choices={}, accent={mint:'#a2f4ce',amber:'#f5d383',ice:'#9cd6ff',rose:'#ffb3bc',white:'#ffffff'};
 var lastFull=null, home=null, online=null, pendingStart=null, refreshTimer=0, paintTimer=0;
 var markup=
@@ -289,13 +289,29 @@ function animeSeason(title){
 function findFrame(c,done){
  var title=text(c.original_title||c.original_name||c.title||c.name).trim();
  var release=year(c),type=tv(c)?'tv':'movie',anime=c.source==='hikka_ua'||/^hua_/.test(c.id);
- if(!release||title.length<2)return done(null);
+ var imdb=!anime&&externalArtIds(c).imdb;
+ function valid(x){
+  return x&&!x.adult&&Number.isSafeInteger(+x.id)&&+x.id>0&&(!x.media_type||x.media_type===type);
+ }
+ // A verified IMDb reference takes precedence over regional release dates.
+ if(imdb)return apiGet('find/'+imdb,{filter:{external_source:'imdb_id'}},function(data){
+  var rows=data&&data[type+'_results'],x=Array.isArray(rows)&&rows.length===1&&rows[0];
+  if(!valid(x)||x.imdb_id&&imdbId(x.imdb_id)!==imdb)return done(null);
+  done({source:'tmdb',id:+x.id,method:type,frames:wideFrames(x)});
+ });
+ var poster=!anime&&/^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(c.poster_path||'')&&c.poster_path;
+ if((!release&&!poster)||title.length<2)return done(null);
  var season=anime&&type==='tv'&&(!c.hua_media||/^(tv|ona)$/.test(c.hua_media))&&animeSeason(title);
  if(season)title=season.title;
- apiGet('search/'+type,{query:encodeURIComponent(title),langs:'en-US'},function(data){
+ apiGet('search/'+type,{query:encodeURIComponent(title),langs:poster?'uk-UA':'en-US'},function(data){
   var rows=data&&Array.isArray(data.results)?data.results:[];
-  var hits=rows.filter(function(x){
-   if(!x||x.adult||!Number.isSafeInteger(+x.id)||+x.id<=0||x.media_type&&x.media_type!==type)return false;
+  // KB can show the English release date while TMDB shows the Ukrainian one.
+  // Require the same TMDB poster AND original title to ignore a year mismatch.
+  var hits=poster?rows.filter(function(x){
+   return valid(x)&&x.poster_path===poster&&text(x.original_title||x.original_name).trim().toLowerCase()===title.toLowerCase();
+  }):[];
+  if(!hits.length&&release)hits=rows.filter(function(x){
+   if(!valid(x))return false;
    if(anime&&(!Array.isArray(x.genre_ids)||x.genre_ids.indexOf(16)<0))return false;
    return (season?year(x)&&year(x)<=release:year(x)===release)&&[x.original_title,x.original_name,x.name,x.title].some(function(t){
     return text(t).trim().toLowerCase()===title.toLowerCase();
@@ -623,7 +639,7 @@ function catalogFrame(box,c,area,native,onFrame){
     if(initial){initial.onerror=initial.onload=null;remove(initial);}
     box.appendChild(next);
     if(native)native.classList.add('sk-behind-frame');
-    if(onFrame)onFrame(next);
+    if(onFrame)onFrame(next,ref);
    };
    next.onerror=retry;
    next.src=url;
@@ -880,7 +896,11 @@ function title(box,c,area){
   };
  }
  show({logo:c.logo_path||c.logo||bestLogo(c.images&&c.images.logos)||(cached(ident(c))||{}).logo});
- if(!one(heading,'img')&&area!=='small')requestArt(c,heading,show,true);
+ // A partial KB detail response may have a valid TMDB ID but no image set.
+ // Use the same bounded artwork job as the backdrop, even in TV mode.
+ var missingArt=area==='detail'&&c.kinobaza_id&&!c.images;
+ if(!one(heading,'img')&&area!=='small')requestArt(c,heading,show,true,missingArt);
+ return show;
 }
 var genres={28:'Бойовик',12:'Пригоди',16:'Анімація',35:'Комедія',80:'Кримінал',99:'Документальний',18:'Драма',10751:'Сімейний',14:'Фентезі',36:'Історія',27:'Жахи',10402:'Музика',9648:'Детектив',10749:'Мелодрама',878:'Фантастика',10770:'Телефільм',53:'Трилер',10752:'Війна',37:'Вестерн',10759:'Пригоди',10762:'Дитячий',10763:'Новини',10764:'Реаліті',10765:'Фантастика',10766:'Мелодрама',10767:'Ток-шоу',10768:'Війна'};
 function genre(c,n){
@@ -963,9 +983,9 @@ function styleCard(n){
 }
 function describe(box,c,people){
  if(!config.facts)return;
- var cast=(people&&people.cast||c.credits&&c.credits.cast||c.cast||[]);
+ var cast=[people&&people.cast,c.credits&&c.credits.cast,c.cast,c.kb_cast].find(function(a){return Array.isArray(a)&&a.length;});
  if(c.overview)el('div','sk-story',text(c.overview),box);
- if(Array.isArray(cast)&&cast.length)el('div','sk-cast',cast.slice(0,3).map(function(p){return text(p.name||p.original_name);}).filter(Boolean).join('  ·  '),box);
+ if(cast)el('div','sk-cast',cast.slice(0,3).map(function(p){return text(typeof p==='string'?p:p&&(p.name||p.original_name));}).filter(Boolean).join('  ·  '),box);
 }
 function about(c,trigger){
  var prev=control(),body=el('div','sk-description',text(c.overview));
@@ -984,7 +1004,7 @@ function fitDetail(box,root){
 }
 // Keep artwork local to this activity. Lampa's global canvas uses a different
 // crop and outlives the card. Dim the image over an opaque base on scroll.
-function detailBackground(a,box){
+function detailBackground(a,box,showLogo){
  var native=one(a.root,'img.full-start__background'),layer;
  if(config.backdrop){
   var surface=one(box,'.full-start-new__body,.full-start__body')||box;
@@ -996,9 +1016,11 @@ function detailBackground(a,box){
   layer=el('div','full-start__background sk-page-art');
   host.insertBefore(layer,host.firstChild);
  }
- if(!catalogFrame(layer,a.c,'detail',native,function(){
+ if(!catalogFrame(layer,a.c,'detail',native,function(img,ref){
   if(layer.classList.contains('sk-page-art'))layer.classList.add('loaded');
   else if(catalogCard(a.c))a.root.classList.add('sk-frame-base');
+  // Older KB cards may only acquire a verified ID during backdrop lookup.
+  if(showLogo&&ref&&a.c.kinobaza_id&&!tmId(a.c))showLogo(cached(ident(ref))||{});
  })){
   remove(layer);box.classList.add('sk-clear');
  }
@@ -1014,10 +1036,11 @@ function fullScreen(a){
  box.classList.toggle('sk-zoom',String(config.scale)==='150');
  box.classList.toggle('sk-edge',config.scale==='full');
  if(config.scale==='full')fitDetail(box,a.root);
- detailBackground(a,box);
+ var showLogo;
  if(headline&&config.logo){
-  var sit=el('div','sk-title-wrap');headline.parentNode.insertBefore(sit,headline);title(sit,c,'detail');
+  var sit=el('div','sk-title-wrap');headline.parentNode.insertBefore(sit,headline);showLogo=title(sit,c,'detail');
  }
+ detailBackground(a,box,showLogo);
  var info=el('div','sk-synopsis');
  var point=one(right,'.full-start-new__reactions')||bar;
  if(point)point.parentNode.insertBefore(info,point);else right.appendChild(info);

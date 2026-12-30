@@ -353,6 +353,46 @@ console.log('OK Skin rejects vertical images, stale titles, wrong IDs and stalle
 }
 console.log('OK Skin sparse movie lookup requires the exact year and rejects ambiguous or restricted results');
 
+{
+ const c={id:'kb_471449',kinobaza_id:471449,source:'kbua_channels',method:'movie',
+  title:'Хто вбив Беккі?',original_title:'Danger in the Dorm',year:2024,release_date:'2025-05-27'};
+ const hit={id:1300104,original_title:c.original_title,poster_path:'/cover.jpg',release_date:'2027-01-07'};
+ for(const [results,id] of [
+  [[hit,{...hit,id:8,release_date:'2025-06-05',poster_path:'/other.jpg'}],1300104],
+  [[{...hit,poster_path:'/other.jpg'}],0],
+  [[{...hit,original_title:'Another film'}],0],
+  [[hit,{...hit,id:9}],0],
+  [[{...hit,adult:true}],0]
+ ]){
+  const {open,requests,finish,images}=skinArtTest();
+  const box=open(c);
+  const search=requests.shift();
+  assert.equal(search.params.langs,'uk-UA');
+  assert.equal(decodeURIComponent(search.params.query),c.original_title);
+  search.ok({results});
+  if(id){
+   const req=requests.shift();
+   assert.equal(req.path,'movie/'+id);
+   req.ok({id,backdrop_path:'/wide.jpg'});
+   finish();assert.match(box.image.src,/wide.jpg$/);
+  }else assert.equal(requests.length+images.length,0);
+ }
+ const {open,requests,finish,images}=skinArtTest();
+ const first=open({...c,imdb_id:31510901});
+ const find=requests.shift();
+ assert.equal(find.path,'find/tt31510901');
+ assert.equal(find.params.filter.external_source,'imdb_id');
+ find.ok({movie_results:[{...hit,backdrop_path:'/match.jpg'}],tv_results:[{id:9,backdrop_path:'/wrong.jpg'}]});
+ finish(images.shift());assert.match(first.image.src,/match.jpg$/);
+ open({...c,imdb_id:'tt31510901'});
+ requests.shift().ok({movie_results:[hit,{...hit,id:6}]});
+ assert.equal(requests.length,0);
+ assert.equal(images.length,1);
+ assert.equal(images[0].src,'https://images.metahub.space/background/medium/tt31510901/img');
+ assert.equal(c.id,'kb_471449');
+}
+console.log('OK Skin verifies regional release mismatches using IMDb or matching poster and original title');
+
 // Device-only credentials, three interchangeable providers, one active download.
 function skinWithFanart(order='tmdb,fanart,metahub'){
  const ctx=skinArtTest(),{art}=ctx;

@@ -266,6 +266,105 @@ for(const result of ['empty','wide','error','gallery','poster']){
 }
 console.log('OK KB list, TMDB merge, image fallback and bounded retries');
 
+// The KB search response supplies only a poster and an English release date.
+// The separate title endpoint may be unreadable from the TV WebView.
+const sparseMovie={id:471449,slug:'danger-in-the-dorm',name_uk:'Хто вбив Беккі?',
+  name_original:'Danger in the Dorm',year:2024,released_en:'2025-05-27',poster_tmdb:'/cover.jpg'};
+const kbMovie={...sparseMovie,type_tmdb:1,themoviedb_id:1300104,imdb_id:31510901,
+  backdrop_tmdb:'/wide.jpg',runtime:86,plot_uk:'Опис',genres:[{id:7,title:'драма'}],
+  countries:[{title:'США'}],actors:[{name_uk:'Акторка'},{name_en:'Actor'}]};
+function openMovie(android){
+  storage.clear();
+  const env=start(['kb'],android?{AndroidJS:{httpReq(){}}}:{});
+  const kb=env.sources.kbua_channels,native=[],movies=[],queries=[];
+  env.Lampa.Android={httpReq:(params,cb)=>native.push({params,cb})};
+  env.sources.tmdb.get=(path,params,ok,fail)=>queries.push({path,params,ok,fail});
+  let card;
+  kb.list({url:'search',query:sparseMovie.name_uk},r=>card=r.results[0],assert.fail);
+  env.reply({data:[sparseMovie]});
+  const p={id:card.id,card};
+  kb.full(p,r=>movies.push(r.movie),assert.fail);
+  return {...env,kb,p,native,movies,queries};
+}
+for(const partial of [true,false]){
+  const {kb,native,p,movies,queries,queue,details}=openMovie(true);
+  let frame;
+  kb.getBackdrop(p.card,path=>frame=path);
+  assert.equal(native.length,1);
+  const {params,cb}=native[0];
+  assert.equal(params.url,'https://kinobazaua.com/api/v1/titles/danger-in-the-dorm');
+  cb.complite(partial?JSON.stringify(kbMovie):kbMovie);
+  cb.error();cb.complite(kbMovie);
+  assert.equal(frame,'/wide.jpg');
+  assert.equal(queue.length+queries.length,0);
+  assert.equal(details.length,1);
+  const req=details[0];
+  assert.equal(req.p.id,1300104);
+  if(partial)req.ok({movie:{id:1300104,genres:[],production_countries:[]}});
+  req.fail();
+  assert.equal(movies.length,1);
+  const m=movies[0];
+  assert.equal(m.imdb_id,'tt31510901');
+  assert.equal(m.original_title,sparseMovie.name_original);
+  assert.equal(m.release_date,sparseMovie.released_en);
+  assert.equal(m.runtime,86);
+  assert.equal(m.overview,'Опис');
+  assert.equal(m.genres[0].name,'драма');
+  assert.equal(m.production_countries[0].name,'США');
+  assert.deepEqual(Array.from(m.kb_cast),['Акторка','Actor']);
+  assert.equal(m.backdrop_path,'/wide.jpg');
+}
+{
+  const {kb,native,queue,details,movies}=openMovie(true);
+  const cb=native[0].cb;
+  cb.complite('<html>error</html>');cb.error();
+  assert.equal(queue.length,1,'Only one WebView retry');
+  kb.clear();
+  cb.complite(kbMovie);
+  assert.equal(queue[0].onload,null);
+  assert.equal(details.length+movies.length,0);
+}
+{
+  const {native,kb,queue,movies,details}=openMovie(true);
+  kb.clear();
+  native[0].cb.complite(kbMovie);native[0].cb.error();
+  assert.equal(queue.length+movies.length+details.length,0,'Cancelled native response must not reopen the card');
+}
+const tmMovie={id:1300104,original_title:'Danger in the Dorm',release_date:'2027-01-07',
+  poster_path:'/cover.jpg',backdrop_path:'/wide.jpg'};
+for(const [results,accept] of [
+  [[tmMovie,{...tmMovie,id:21,poster_path:'/remake.jpg'}],true],
+  [[tmMovie,{...tmMovie,id:42}],false],
+  [[{...tmMovie,adult:true}],false],
+  [[{...tmMovie,media_type:'tv'}],false],
+  [[{...tmMovie,original_title:'Another film'}],false],
+  [[{...tmMovie,poster_path:'/remake.jpg'}],false]
+]){
+  const {queue,queries,details,movies}=openMovie(false);
+  queue.shift().onerror();
+  assert.equal(queries[0].path,'search/movie');
+  assert.equal(queries[0].params.langs,'uk-UA');
+  queries[0].ok({results});queries[0].fail();
+  assert.equal(details.length,Number(accept));
+  if(accept)details[0].ok({movie:{...tmMovie,images:{logos:[{file_path:'/logo.png'}]}}});
+  assert.equal(movies.length,1);
+  assert.equal(movies[0].id,accept?1300104:'kb_471449');
+  assert.equal(movies[0].kinobaza_id,471449);
+  assert.equal(movies[0].title,sparseMovie.name_uk);
+  assert.equal(movies[0].release_date,accept?tmMovie.release_date:sparseMovie.released_en);
+  if(accept)assert.equal(movies[0].images.logos[0].file_path,'/logo.png');
+}
+{
+  const {reply,queries,details,movies}=openMovie(false);
+  reply({...kbMovie,themoviedb_id:null});
+  assert.equal(queries[0].path,'find/tt31510901');
+  queries[0].ok({movie_results:[tmMovie],tv_results:[{id:43}]});
+  assert.equal(details[0].p.id,1300104);
+  details[0].fail();
+  assert.equal(movies[0].overview,'Опис');
+}
+console.log('OK KB native details, partial TMDB, blocked WebView, ID and poster verification, cancellation');
+
 // Artwork lookups must be strict, shared between the banner and full view, and
 // must not rewrite IDs that Sync uses for the actual Hikka release.
 {
