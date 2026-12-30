@@ -1,4 +1,4 @@
-/* UA Local 2.3.1 + UAKino 1.1 | Lampa | Local standalone build
+/* UA Local 2.3.1 + UAKino 1.1 | Lampa | UAKino.top | Local standalone build
  * Derived from https://github.com/1buypwr/ua-local (HAOS 2.3.2 + local card support).
  * Install this file alone, or use the separate add-on with an existing client.
  */
@@ -3383,9 +3383,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     return {findPages:findPages,loadPage:loadPage,stream:stream};
   }
-    // Bundled UAKino.best source. Share UA Local's ranking, playlist parser and player.
+  // Bundled UAKino.top source. Share UA Local's ranking, playlist parser and player.
+  var kinoOrigin='https://uakino.top';
   UAKinoLib.SOURCES.push({
-    id:'uakino_best',name:'UAKino.best',host:'https://uakino.best',
+    id:'uakino_top',name:'UAKino.top',host:kinoOrigin,
     adapter:{search:function(term,fetchText,doc){
       var host=this.host;
       term=String(term||'').trim();
@@ -3402,16 +3403,16 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         Array.prototype.forEach.call(cards,function(card){
           var a=card.querySelector('a.movie-title[href],h2 a[href]');
           if(!a)return;
-          var url=a.getAttribute('href').trim().replace(/^http:\/\/uakino\.best\//i,host+'/');
+          var url=a.getAttribute('href').trim().replace(/^http:\/\/uakino\.top\//i,host+'/');
           if(/^\/[^/]/.test(url))url=host+url;
           if(url.indexOf(host+'/')!==0)return;
           var path=url.slice(host.length);
-          if(!/^\/(?:filmy|seriesss|animeukr|cartoon)\/(?:[\w-]+\/)*\d+-[^/?#]+\.html$/i.test(path))return;
+          if(!/^\/(?:filmy|seriesss|serialy|series|animeukr|cartoon)\/(?:[\w-]+\/)*\d+-[^/?#]+\.html$/i.test(path))return;
           function text(sel){var el=card.querySelector(sel);return el?el.textContent.trim():'';}
           var year=text('a[href*="/find/year/"]').match(/(?:19|20)\d{2}/);
           var season=text('.full-season').match(/(\d+)\s*сезон/i)||path.match(/(\d+)-sezon\b/i);
-          var series=season||/^\/(?:seriesss\/|cartoon\/cartoonseries\/|animeukr\/anime-series\/)/i.test(path);
-          results.push({uaBest:true,url:url,title:a.textContent.trim(),year:year?+year[0]:null,
+          var series=season||/^\/(?:(?:seriesss|serialy|series)\/|cartoon\/cartoonseries\/|animeukr\/anime-series\/)/i.test(path);
+          results.push({uaKino:true,url:url,title:a.textContent.trim(),year:year?+year[0]:null,
             type:series?'serial':'film',season:season?+season[1]:null,quality:text('.full-quality')});
         });
         return results;
@@ -3419,7 +3420,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }}
   });
 
-  function uaBestOriginal(title,season){
+  function uaKinoOriginal(title,season){
     if(!season)return title;
     // Site metadata combines the English name, a season suffix and sometimes a Cyrillic і.
     var name=uaTerm(title).replace(/([a-z])і(?=[a-z])/gi,'$1i');
@@ -3429,7 +3430,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
 
   // TMDB may supply only a Japanese original. A known release must also
   // match the site's own English title before we accept the catalog alias.
-  function uaBestRelease(p,movie){
+  function uaKinoRelease(p,movie){
     var plan=p.season&&p.original&&releasePlan(movie);
     if(!plan||!plan.slug||!plan.sizes[p.season-1])return false;
     return p.original.split(/\s+\/\s+/).some(function(name){
@@ -3437,13 +3438,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     });
   }
 
-  function uaBestVoice(value){
+  function uaKinoVoice(value){
     // 'Le-Doyen (1-8) · Le-Doyen' is one track, not two studios.
     var m=value.match(/^(.+?)\s*\(\d+\s*[-–]\s*\d+\)\s*·\s*(.+)$/);
     return m&&m[1].toLowerCase()===m[2].toLowerCase()?m[2]:value;
   }
 
-  function uaBestQuick(pages,q,identity){
+  function uaKinoQuick(pages,q,identity){
     // Finish playlists for the best matches before requesting more detail pages.
     // An explicit Hikka season is always preferred. Full search keeps every season.
     var rows=pages.filter(function(p){
@@ -3463,7 +3464,9 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
   }
   mode=getOption('ual_transport',mode);
   autoVoices=!/^(false|0)$/.test(String(getOption('ual_auto_voices',autoVoices)));
-  function enabled(key){return !/^(false|0)$/.test(String(getOption(key,true)));}
+  function enabled(key,fallback){return !/^(false|0)$/.test(String(getOption(key,fallback!==false)));}
+  // Keep a previously disabled source off until the user enables it.
+  function sourceDefault(src){return src.id!=='uakino_top'||enabled('ual_src_uakino_best');}
   function settings(){
     var api=Lampa.SettingsApi;
     if(!api||!api.addComponent||!api.addParam)return;
@@ -3477,7 +3480,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     api.addParam({component:'ua_local',param:{name:'ual_tmdb_titles',type:'trigger',default:true},
       field:{name:'Назви з TMDB',description:'Використовувати переклади й альтернативні назви під час повного пошуку.'}});
     UAKinoLib.SOURCES.forEach(function(src){
-      api.addParam({component:'ua_local',param:{name:'ual_src_'+src.id,type:'trigger',default:true},
+      api.addParam({component:'ua_local',param:{name:'ual_src_'+src.id,type:'trigger',default:sourceDefault(src)},
         field:{name:src.name,description:'Джерело · '+src.host.replace(/^https?:\/\//,'')+' · Зміни діють з наступної картки.'}});
     });
   }
@@ -3570,7 +3573,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       };
       try{net[nativeMode?'native':'silent'](target,function(text){
         clearTimeout(watchdog);
-        if(url.indexOf('https://uakino.best/')===0){
+        if(url.indexOf(kinoOrigin+'/')===0){
           var notice=ukvResponse(200,text,'');
           if(notice){
             var error=new Error(notice.title);
@@ -3583,7 +3586,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         clearTimeout(watchdog);
         var error=new Error('Помилка мережі '+(r && r.status || ''));
         error.status=Number(r && r.status || 0);
-        if(url.indexOf('https://uakino.best/')===0){
+        if(url.indexOf(kinoOrigin+'/')===0){
           var marker='';
           try{marker=r.getResponseHeader('cf-mitigated');}catch(ignore){}
           var notice=ukvResponse(error.status,r&&r.responseText,marker);
@@ -3971,7 +3974,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     var query={title:movie.title||movie.name,original:movie.original_title||movie.original_name||'',
       year:String(movie.release_date||movie.first_air_date||'').slice(0,4),
       yearEnd:String(movie.last_air_date||'').slice(0,4),serial:movie.method!=='movie'&&movie.media_type!=='movie'&&!!(movie.name||movie.original_name||movie.first_air_date||movie.method==='tv'||movie.media_type==='tv'),titles:[]};
-    var activeSources=UAKinoLib.SOURCES.filter(function(s){return enabled('ual_src_'+s.id);});
+    var activeSources=UAKinoLib.SOURCES.filter(function(s){return enabled('ual_src_'+s.id,sourceDefault(s));});
     var searchQuery=query;
     if(movie.source==='hikka_ua'&&query.serial)query.hikkaSeason=releaseNumber(movie);
     query.mapping=animeMap(movie,query.serial);
@@ -4269,7 +4272,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var label=html.match(/Рік(?: виходу)?\s*:\s*(?:<[^>]+>\s*){0,5}((?:19|20)\d{2})/i);
       if(label||!p.year&&year)p.year=Number(label?label[1]:year[0]);
       var orig=field('[itemprop="alternativeHeadline"],.origintitle,.foriginal,.oname,.original-title,.title-original,.orig-title,h1 + .alt-title');
-      if(orig&&orig.length<140)p.original=p.uaBest?uaBestOriginal(orig,p.season):orig;
+      if(orig&&orig.length<140)p.original=p.uaKino?uaKinoOriginal(orig,p.season):orig;
       if(/^https:\/\/uaserials\.fm\//i.test(p.url)&&!query.serial&&label&&Number(label[1])===Number(query.year)){
         // A shortened original is usable only with an exact localized film heading and year.
         var heading=field('h1 .oname_ua'),a=canon(orig),b=canon(query.original);
@@ -4323,7 +4326,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       var later=query.serial&&Number(p.season)>1;
       var sameYear=y&&start&&Math.abs(y-start)<=1;
       if(y&&start&&!sameYear&&!(later&&y>=start&&(!end||y<=end+1)))return -1;
-      var original=originalMatch(p)||(p.uaBest&&uaBestRelease(p,movie));
+      var original=originalMatch(p)||(p.uaKino&&uaKinoRelease(p,movie));
       if(original)return 2;
       var exact=String(p.title||'').split(/\s+\/\s+/).some(function(t){return baseTitle(t)===baseTitle(query.title);});
       if(!exact&&!(later&&p.score>=100))return 0;
@@ -4374,7 +4377,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       if(onCard()&&control.enabled().name==='full_start'&&control.collectionAppend)control.collectionAppend(statusButton);
     }
     function searchOne(src){
-      if(src.id==='uakino_best'&&ukvStop){
+      if(src.id==='uakino_top'&&ukvStop){
         checks[src.id]=ukvStop.ukvReason;
         return Promise.resolve(null);
       }
@@ -4417,10 +4420,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           return live()&&(!settled||usable)&&(id===scanId||usable&&previousReset===cleanup);
         }
         function fetchSearch(url,options){
-          if(src.id==='uakino_best'&&ukvStop)return Promise.reject(ukvStop);
+          if(src.id==='uakino_top'&&ukvStop)return Promise.reject(ukvStop);
           if(!valid())return Promise.reject(new Error('Пошук завершено'));
           // Give each quick provider its own bounded search + detail budget.
-          var limit=src.id==='uakino_best'?5:src.id==='animeon'?10:src.id==='mikai'?6:4;
+          var limit=src.id==='uakino_top'?5:src.id==='animeon'?10:src.id==='mikai'?6:4;
           if(light&&stage===expanding&&src.id==='animeon'&&q.kinoSeasons&&q.kinoSeasons.length>1){
             var track=url.match(/\/player\/(\d+)\/episodes\?/);
             if(track){
@@ -4440,7 +4443,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           }
           return request(url,options,valid,onQueue)
           .then(function(text){complete();return text;},function(err){
-            if(src.id==='uakino_best'&&err&&err.ukvStop)ukvStop=err;
+            if(src.id==='uakino_top'&&err&&err.ukvStop)ukvStop=err;
             complete();throw err;
           }).then(function(text){
             var p=detailPages[url];
@@ -4480,7 +4483,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
           });
           return pages;
         }).then(function(pages){
-          if(src.id==='uakino_best'&&light)pages=uaBestQuick(pages,q,identity);
+          if(src.id==='uakino_top'&&light)pages=uaKinoQuick(pages,q,identity);
           (pages||[]).forEach(function(p){
             // AnimeUA appends a bare season number to some verified series titles.
             if(src.id==='animeua'&&p.type==='serial'&&Number(p.season)>1){
@@ -4624,7 +4627,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         }
         var voice=String(it.group||'').trim()||hit.src.name;
         if(season!==''&&seasons.indexOf(season)<0)seasons.push(season);
-        if(p.uaBest)voice=uaBestVoice(voice);
+        if(p.uaKino)voice=uaKinoVoice(voice);
         var same=groups.filter(function(g){return g.season===season&&g.voice===voice;});
         // Each film stream gets a button. A series groups only distinct episode numbers.
         var bucket=series&&same.filter(function(g){
@@ -5004,7 +5007,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     }
     // UAKino 1.1: expose only the current card's track metadata and selection.
     // Search, title checks, playback and navigation still belong to UA Local.
-    var kinoProvider=activeSources.find(function(s){return s.id==='uakino_best';});
+    var kinoProvider=activeSources.find(function(s){return s.id==='uakino_top';});
     var voiceScan=false, kinoComplete=false;
     function kinoGroups(){
       var result=[];
@@ -5013,7 +5016,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       });
       return result;
     }
-    if(UAKinoLib.SOURCES.some(function(s){return s.id==='uakino_best';})){
+    if(UAKinoLib.SOURCES.some(function(s){return s.id==='uakino_top';})){
       strip[0].ualKinoVoices={
         restrict:function(reason){
           if(!ukvStop){
@@ -5119,12 +5122,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       }
       function pump(){
         if(!active()){queue=[];ready(null);return;}
-        if(ukvStop)queue=queue.filter(function(r){return r.hit.src.id!=='uakino_best';});
+        if(ukvStop)queue=queue.filter(function(r){return r.hit.src.id!=='uakino_top';});
         while(busy<3&&queue.length){
-          if(queue[0].hit.src.id==='uakino_best'&&busy)break;
+          if(queue[0].hit.src.id==='uakino_top'&&busy)break;
           var nextRow=queue.shift();
           fetchPage(nextRow);
-          if(nextRow.hit.src.id==='uakino_best')break;
+          if(nextRow.hit.src.id==='uakino_top')break;
         }
         if(pending||busy)return;
         if(outstanding){drain=pump;return;}
@@ -5212,7 +5215,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
       return searching;
     }
     function searchLabel(){
-      if(voiceScan&&!fullQueued)return 'Пошук озвучок UAKino.best…';
+      if(voiceScan&&!fullQueued)return 'Пошук озвучок UAKino.top…';
       if(!light||fullQueued)return 'Пошук у всіх джерелах…';
       return expanding?'Розширений пошук…':'Пошук озвучок…';
     }
@@ -5253,17 +5256,13 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
    Uses the existing UA Local card when available. No private API or session import. */
 (function (w, $) {
     'use strict';
-    var L = w.Lampa, KEY = 'ukv11_site', active = null;
+    var L = w.Lampa, host = 'uakino.top', active = null;
     if (!L || !L.Listener || !$ || w.uaKinoVoicesVersion === '1.1') return;
     if (w.uaKinoVoicesVersion) {
         L.Noty.show('Вимкніть старий UAKino, залиште версію 1.1 і перезапустіть Lampa.');
         return;
     }
     w.uaKinoVoicesVersion = '1.1';
-    var BEST = 'uakino.best', TOP = 'uakino.top';
-    function site() {
-        try { return L.Storage.get(KEY, BEST) === TOP ? TOP : BEST; } catch (_) { return BEST; }
-    }
     function clean(v) { return String(v || '').replace(/\s+/g,' ').trim().slice(0,190); }
     function norm(v) { return clean(v).toLowerCase().replace(/[’ʼ']/g,'').replace(/[\s._–—-]+/g,' '); }
     function safe(s) {
@@ -5282,12 +5281,12 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
     function pageURL(raw,origin) {
         var href=String(raw||'').trim().split(/[?#]/)[0];
         if (origin && /^\/[^/]/.test(href)) href='https://'+origin+href;
-        if (!/^https:\/\/uakino\.(best|top)\/(?:filmy|seriesss|serialy|series|animeukr|cartoon)\/(?:[\w-]+\/)*\d+-[^/\\\s]+\.html$/i.test(href) ||
+        if (!/^https:\/\/uakino\.top\/(?:filmy|seriesss|serialy|series|animeukr|cartoon)\/(?:[\w-]+\/)*\d+-[^/\\\s]+\.html$/i.test(href) ||
             href.length>600 || /%(?:2f|5c|00|0a|0d|25)/i.test(href)) return '';
         try {
             var u=new URL(href);
             if (origin && u.hostname!==origin) return '';
-            if (u.hostname!==BEST && u.hostname!==TOP) return '';
+            if (u.hostname!==host) return '';
             return u.href;
         } catch(_){return '';}
     }
@@ -5369,7 +5368,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         var button=$('<div role="button" class="full-start__button selector ukv-button" title="UAKino 1.1"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/></svg><span></span></div>');
         var label=button.find('span').text(caption), full=actions.find('.ual-full-search').first();
         if(full.length) button.insertAfter(full);else actions.append(button);
-        var ctl=L.Controller, last=0, host=site(), held=null, lastPage='', cache=Object.create(null);
+        var ctl=L.Controller, last=0, held=null, lastPage='', cache=Object.create(null);
         var strip=root.find('.ual-card').first(), bridge=strip[0]&&strip[0].ualKinoVoices;
         function live(){return document.body.contains(button[0]);}
         function foreground(){
@@ -5396,7 +5395,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 });
         }
         function open(url) {
-            if(!/^https:\/\/uakino\.(?:top|best)\//.test(url))return;
+            if(url.indexOf('https://'+host+'/')!==0)return;
             try {
                 if(w.AndroidJS&&typeof w.AndroidJS.openBrowser==='function')return w.AndroidJS.openBrowser(url);
                 var el=document.createElement('a');
@@ -5409,7 +5408,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         function failure(err,url) {
             if(err.hold){
                 held={error:err,url:url};
-                if(bridge&&bridge.restrict&&url.indexOf('https://'+BEST+'/')===0)bridge.restrict(err.title);
+                if(bridge&&bridge.restrict&&url.indexOf('https://'+host+'/')===0)bridge.restrict(err.title);
             }
             var items=[row(err.title,err.text,back),web(url)];
             if (!err.hold) items.push(row('До меню UAKino',host,main));
@@ -5475,7 +5474,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             edit('Посилання на фільм або серіал',lastPage,function(raw){
                 var url=pageURL(raw);
                 if(!url) {
-                    note('Потрібне HTTPS-посилання на картку фільму чи серіалу з uakino.best або uakino.top.');
+                    note('Потрібне HTTPS-посилання на картку фільму чи серіалу з uakino.top.');
                     return main();
                 }
                 var domain=url.split('/')[2];
@@ -5503,14 +5502,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             });
         }
         function custom(q) {edit('Назва фільму або серіалу',q||'',byTitle,main);}
-        function changeSite(){
-            menu('Сайт для пошуку', [BEST,TOP].map(function(h){
-                return row(h,h===host?'Вибрано':'Зберегти для наступних карток',function(){
-                    host=h;try{L.Storage.set(KEY,h);}catch(_){}
-                    main();
-                },h===host);
-            }),main);
-        }
         // UA Local 2.3.1 knows the exact season, source and group. No stream URLs
         // or account data are copied into this menu.
         function chooseVoice(item) {
@@ -5570,7 +5561,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
             }));
             if(filter)options.push(row('Показати всі озвучки','',function(){voices(data,'',null);}));
             if(bridge&&which==null&&!bridge.read().complete&&!bridge.read().busy&&!bridge.read().blocked)
-                options.push(row('Повний пошук на UAKino.best','Інші сезони й озвучки',function(){viaLocal(true);}));
+                options.push(row('Повний пошук на UAKino.top','Інші сезони й озвучки',function(){viaLocal(true);}));
             menu('UA Local · '+host,options,function(){
                 if(which!=null&&seasons.length>1)voices(data,filter,null);
                 else if(filter)voices(data,'',null);else main();
@@ -5579,7 +5570,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         function viaLocal(force){
             if(!bridge)return voices(stockRows(),'',null);
             var state=bridge.read(), started=false;
-            if(state.disabled)return note('Увімкніть UAKino.best у налаштуваннях UA Local.');
+            if(state.disabled)return note('Увімкніть UAKino.top у налаштуваннях UA Local.');
             if(state.rows.length&&!force)return voices(state.rows,'',null);
             var job=start(),deadline=Date.now()+120000;
             function check(){
@@ -5593,8 +5584,8 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                         stop();
                         var status=state.status||'Збігів не знайдено',code=(status.match(/\b(401|403|404|429|5\d\d)\b/)||[])[1];
                         var err=/cloudflare/i.test(status)?issue(403,'','challenge'):code?issue(+code):null;
-                        if(err)return failure(err,'https://'+BEST+'/');
-                        return failure({title:status,text:state.alternates?'Перевірте «Інші збіги».':'Перевірте «Стан джерел» у UA Local.'},'https://'+BEST+'/');
+                        if(err)return failure(err,'https://'+host+'/');
+                        return failure({title:status,text:state.alternates?'Перевірте «Інші збіги».':'Перевірте «Стан джерел» у UA Local.'},'https://'+host+'/');
                     }
                     started=true;
                     if(!bridge.search()){stop();return note('Пошук UA Local недоступний.');}
@@ -5606,10 +5597,10 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
         function main(){
             if(held)return failure(held.error,held.url);
             var options=[],q=title||original;
-            var local=host===BEST && bridge?bridge.read():null;
+            var local=bridge?bridge.read():null;
             if(local && local.blocked) {
                 var status=local.status||'',match=status.match(/\b(401|403|429)\b/);
-                return failure(issue(match?+match[1]:403,status,/cloudflare/i.test(status)?'challenge':''),'https://'+BEST+'/');
+                return failure(issue(match?+match[1]:403,status,/cloudflare/i.test(status)?'challenge':''),'https://'+host+'/');
             }
             if(local&&!local.disabled){
                 options.push(row(local.rows.length?'Озвучки UA Local':'Знайти озвучки через UA Local',
@@ -5624,7 +5615,7 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
                 options.push(row('Вставити посилання','Картка фільму або серіалу',paste));
                 options.push(row('Ввести іншу назву',host,function(){custom(q);}));
             }
-            options.push(web('https://'+host+'/'),row('Сайт для пошуку',host,changeSite));
+            options.push(web('https://'+host+'/'));
             menu('UAKino 1.1 · '+host,options,back);
         }
         button.on('hover:enter click',function(){
