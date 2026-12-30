@@ -194,7 +194,8 @@ var markup=
 ".sk-detail.sk-edge .sk-detail-art{border-radius:0}\n" +
 ".sk-detail.sk-edge>.ual-card{padding-left:4vw;padding-right:4vw}\n" +
 "@media(min-width:791px) and (orientation:landscape){\n" +
-"img.full-start__background{left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 38%}\n" +
+"img.full-start__background,.full-start__background.sk-page-art{left:0;top:0;width:100%;height:100%;object-fit:cover;object-position:50% 38%}\n" +
+".sk-page-art{max-height:100vh;overflow:hidden;pointer-events:none}.sk-page-art>.sk-background{object-position:50% 38%}\n" +
 ".full-start__background.sk-behind-frame{opacity:0!important}\n" +
 ".sk-detail .full-start-new__title,.sk-detail .full-start__title,.sk-detail .sk-story,.sk-scene .sk-heading{text-shadow:0 .04em .22em #000c}\n" +
 ".sk-detail:not(.sk-edge) .full-start-new__body,.sk-scene.sk-with-image{min-height:52vh}\n" +
@@ -242,6 +243,8 @@ function size(area){
 // Resolve artwork only. Never pass a Hikka, MAL or Kinobaza number to TMDB
 // as a movie/show ID, or replace the original card used by Sync and UA Local.
 var showArt={
+ 32182:67075,37510:67075,50172:67075,
+ 38680:85991,40417:85991,42938:85991,
  21:37854,41923:107371,49574:107371,56215:107371,62248:107371,
  918:57041,9969:57041,15417:57041,28977:57041,34096:57041,35843:57041,36838:57041,37491:57041,
  52299:127532,58567:127532,52211:204832,55813:204832,
@@ -272,22 +275,42 @@ function frameRef(c){
  if(!h&&!kb&&c.source!=='kbua_channels')id=tmId(c);
  return id>0&&Number.isSafeInteger(id)?{id:id,source:'tmdb',method:type}:null;
 }
-// A sparse card can lose external IDs in Lampa history. Accept only one
-// exact title of the same type and year. Never guess a parent season.
+// Hikka dates each season separately. A parent show is only usable when
+// its own season list verifies the number (or final season) and the year.
+function animeSeason(title){
+ var suffix=title.match(/[\s:–-]+(?:season\s*(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)\s+season|(II|III|IV|V|VI|VII|VIII|IX|X)|(?:the\s+)?final\s+season)$/i);
+ if(!suffix||suffix.index<2)return null;
+ var n=suffix[3]?['','I','II','III','IV','V','VI','VII','VIII','IX','X'].indexOf(suffix[3].toUpperCase()):+(suffix[1]||suffix[2]||0);
+ return {title:title.slice(0,suffix.index),number:n};
+}
 function findFrame(c,done){
  var title=text(c.original_title||c.original_name||c.title||c.name).trim();
  var release=year(c),type=tv(c)?'tv':'movie',anime=c.source==='hikka_ua'||/^hua_/.test(c.id);
  if(!release||title.length<2)return done(null);
+ var season=anime&&type==='tv'&&(!c.hua_media||/^(tv|ona)$/.test(c.hua_media))&&animeSeason(title);
+ if(season)title=season.title;
  apiGet('search/'+type,{query:encodeURIComponent(title),langs:'en-US'},function(data){
   var rows=data&&Array.isArray(data.results)?data.results:[];
   var hits=rows.filter(function(x){
    if(!x||x.adult||!Number.isSafeInteger(+x.id)||+x.id<=0||x.media_type&&x.media_type!==type)return false;
    if(anime&&(!Array.isArray(x.genre_ids)||x.genre_ids.indexOf(16)<0))return false;
-   return year(x)===release&&[x.original_title,x.original_name,x.name,x.title].some(function(t){
+   return (season?year(x)&&year(x)<=release:year(x)===release)&&[x.original_title,x.original_name,x.name,x.title].some(function(t){
     return text(t).trim().toLowerCase()===title.toLowerCase();
    });
   });
-  done(hits.length===1?{source:'tmdb',id:+hits[0].id,method:type}:null);
+  if(hits.length!==1)return done(null);
+  var ref={source:'tmdb',id:+hits[0].id,method:type};
+  if(!season)return done(ref);
+  apiGet('tv/'+ref.id,{},function(show){
+   if(!show||show.adult||+show.id!==ref.id||!Array.isArray(show.seasons))return done(null);
+   var n=season.number||show.status==='Ended'&&+show.number_of_seasons;
+   var match=n>0&&show.seasons.some(function(s){
+    return s&&+s.season_number===n&&String(s.air_date||'').slice(0,4)===release;
+   });
+   if(!match)return done(null);
+   ref.frames=wideFrames(show);
+   done(ref);
+  });
  });
 }
 function wideFrames(data){
@@ -469,7 +492,10 @@ function externalArtIds(c){
 }
 // Verified cross-references for the existing multi-release Hikka mappings.
 // These also work when the TMDB metadata service itself is offline.
-var showIds={37854:{tvdb:81797,imdb:'tt0388629'},57041:{tvdb:79895,imdb:'tt0988818'},107371:{tvdb:388680,imdb:'tt13695606'}};
+var showIds={
+ 67075:{tvdb:307375,imdb:'tt5897304'},85991:{tvdb:357488,imdb:'tt9304350'},
+ 37854:{tvdb:81797,imdb:'tt0388629'},57041:{tvdb:79895,imdb:'tt0988818'},107371:{tvdb:388680,imdb:'tt13695606'}
+};
 var idLookups={};
 function externalArt(ref,field,done){
  var id=ident(ref),old=cached(id),ids=old&&old.external||{};
@@ -490,11 +516,14 @@ function externalArt(ref,field,done){
   waiting.forEach(function(fn){fn(row.external);});
  });
 }
+function catalogCard(c){
+ return !!(c.kinobaza_id||/^(kbua_channels|hikka_ua)$/.test(c.source)||/^(kb|hua)_/.test(c.id));
+}
 // Only verified landscape frames may replace Lampa's background. A poster
 // belonging to the same title is still a failed attempt, not a backdrop.
-function catalogFrame(box,c,area,native){
+function catalogFrame(box,c,area,native,onFrame){
  var sources=L.Api&&L.Api.sources||{},provider=sources[c.kinobaza_id?'kbua_channels':c.source];
- var catalog=c.kinobaza_id||/^(kbua_channels|hikka_ua)$/.test(c.source)||/^(kb|hua)_/.test(c.id);
+ var catalog=catalogCard(c);
  if(restricted()||c.adult)return area==='detail'?null:frame(box,c,area,native);
  var ref=frameRef(c),ids=externalArtIds(c),canLookup=sources.tmdb&&sources.tmdb.get;
  var wideOnly=area==='detail',order=backdropOrder().filter(function(s){return s!=='off'&&(s!=='fanart'||fanKey);});
@@ -504,7 +533,7 @@ function catalogFrame(box,c,area,native){
  var initial=!wideOnly&&order[0]==='tmdb'&&!ref&&!ids.imdb&&!ids.tvdb?frame(box,c,area,native,function(){initial=null;}):null;
  function currentFrame(){return box.__skFrame===stamp&&alive(box)&&config.enabled&&!restricted();}
  function hidePortrait(){
-  if(currentFrame()&&native.naturalHeight>native.naturalWidth)native.classList.add('sk-behind-frame');
+  if(currentFrame()&&native.naturalHeight&&native.naturalWidth<native.naturalHeight*1.3)native.classList.add('sk-behind-frame');
  }
  if(native){
   if(native.naturalWidth)hidePortrait();
@@ -534,6 +563,7 @@ function catalogFrame(box,c,area,native){
  }
  function tmdb(){
   var local=wideFrames(c).concat(Array.isArray(c.kb_frames)?c.kb_frames.slice(0,2):[]);
+  var tried=[];
   function gallery(paths){
    paths=paths.concat(local).filter(function(p,i,a){return p&&p!==c.poster_path&&a.indexOf(p)===i;});
    var urls=frameUrls(paths.slice(0,4),quality);
@@ -543,13 +573,21 @@ function catalogFrame(box,c,area,native){
      if(url&&urls.indexOf(url)<0)urls.push(url);
     });
    }
-   display(urls);
+   display(urls.filter(function(u){return tried.indexOf(u)<0;}));
   }
-  // A regular TMDB card already carries its primary image.
-  if((!catalog||!ref)&&local.length)return gallery([]);
-  resolve(function(r){
+  // A verified KB backdrop is usable even when TMDB metadata is offline.
+  // A failed image still gets a chance to use a different gallery frame.
+  if(local.length){
+   if(!catalog)return gallery([]);
+   tried=frameUrls(local.filter(function(p){return p!==c.poster_path;}),quality);
+   if(tried.length)return display(tried,lookup);
+  }
+  lookup();
+  function lookup(){resolve(loadGallery);}
+  function loadGallery(r){
+   if(r&&r.frames&&r.frames.length)return gallery(r.frames);
    if(r&&canLookup)return requestArt(r,box,function(info){gallery(info.frames||[]);},true,true);
-   if(!provider||!provider.getBackdrop||searched)return gallery([]);
+   if(!provider||!provider.getBackdrop)return gallery([]);
    var finished=false,timer=setTimeout(show,5000);
    function show(path,more){
     if(finished)return;
@@ -558,13 +596,13 @@ function catalogFrame(box,c,area,native){
     display(paths.filter(function(p){return p&&p!==c.poster_path;}).map(function(p){return safeImage(p,quality);}).filter(Boolean));
    }
    try{provider.getBackdrop(c,show);}catch(e){show();}
-  });
+  }
  }
- function display(paths){
+ function display(paths,onMiss){
   var urls=paths.slice(),stalls=0;
   function attempt(){
    if(!currentFrame())return;
-   if(!urls.length||stalls>=2)return nextSource();
+   if(!urls.length||stalls>=2)return onMiss?onMiss():nextSource();
    var url=urls.shift();
    if(initial&&initial.naturalWidth>initial.naturalHeight&&initial.src===url)return;
    var next=el('img','sk-background');
@@ -582,6 +620,7 @@ function catalogFrame(box,c,area,native){
     if(initial){initial.onerror=initial.onload=null;remove(initial);}
     box.appendChild(next);
     if(native)native.classList.add('sk-behind-frame');
+    if(onFrame)onFrame(next);
    };
    next.onerror=retry;
    next.src=url;
@@ -636,14 +675,18 @@ function read(k){
 }
 function write(k,v){L.Storage.set(key+k,v);scheduleRefresh();}
 function backdropSettings(){
+ // A reopened parent menu runs under "select". Keep the original controller
+ // for the whole interaction or Back will focus an already closed select.
+ var owner=control(),slot=0;
+ function restore(){L.Controller.toggle(owner&&owner!=='select'?owner:'settings_component');}
  var labels=['Основне джерело','Резерв 1','Резерв 2'];
  function label(s){return backdropNames[s]+(s==='fanart'&&!fanKey?' · пропускається без ключа':'');}
  function show(){
-  var order=backdropOrder(),rows=order.map(function(s,i){return {title:labels[i],subtitle:label(s),slot:i};});
+  var order=backdropOrder(),rows=order.map(function(s,i){return {title:labels[i],subtitle:label(s),slot:i,selected:i===slot};});
   rows.push({title:'Ключ Fanart.tv',subtitle:fanTemporary?'Діє до перезапуску':fanKey?'Збережено · замінити або видалити':'Ввести на цьому пристрої',api:true});
-  menu('Джерела фону',rows,function(row,back){
-   back();
-   if(row.api)return fanSettings();
+  menu('Джерела фону',rows,function(row){
+   if(row.api){restore();return fanSettings();}
+   slot=row.slot;
    var items=Object.keys(backdropNames).filter(function(s){return row.slot===0?s!=='off':order[row.slot]!=='off'||s!==order[0];}).map(function(s){
     var other=order.indexOf(s);
     return {title:label(s),source:s,selected:order[row.slot]===s,
@@ -652,7 +695,7 @@ function backdropSettings(){
    menu(labels[row.slot],items,function(item,close){
     setBackdropSlot(row.slot,item.source);close();
    },show);
-  });
+  },restore);
  }
  show();
 }
@@ -711,7 +754,8 @@ function settings(){
  field('clean','Постери без написів',false,null,'За наявності в TMDB. Для завантаження додаткових зображень вимкніть економний режим.');
  field('fill','Дозавантажувати рядки на мобільному',true);
  heading('Фільми й серіали');
- field('details','Оформлення відкритої картки',true);field('backdrop','Фоновий кадр',true);
+ field('details','Оформлення відкритої картки',true);
+ field('backdrop','Фоновий кадр',true,null,'Вимкніть для прозорої картки. Фон сторінки Hikka та КіноБази залишиться.');
  defaults.frameOrder=defaultBackdrops;
  action('backdropSources','Джерела фону',backdropSettings,'Основне джерело та два резервні для карток і банера. Тут можна ввести ключ Fanart.tv.');
  field('logo','Логотип замість назви',true);
@@ -935,6 +979,28 @@ function fitDetail(box,root){
  box.style.setProperty('--sk-inset',inset+'px');
  box.style.setProperty('--sk-room',Math.max(0,room)+'px');
 }
+// The page backdrop sits outside the scrollable card. Keep Lampa's native
+// mask and dim-on-scroll behaviour without replacing the catalog's img.src.
+function detailBackground(a,box){
+ var native=one(a.root,'img.full-start__background'),layer;
+ if(config.backdrop){
+  var surface=one(box,'.full-start-new__body,.full-start__body')||box;
+  layer=el('div','sk-detail-art');surface.insertBefore(layer,surface.firstChild);
+ }else{
+  if(!catalogCard(a.c)||w.innerWidth<=790)return;
+  if(!native&&L.Storage.field&&L.Storage.field('light_version'))return;
+  var host=native&&native.parentNode||one(a.root,'.full')||a.root;
+  layer=el('div','full-start__background sk-page-art');
+  host.insertBefore(layer,host.firstChild);
+ }
+ if(!catalogFrame(layer,a.c,'detail',native,function(img){
+  if(layer.classList.contains('sk-page-art'))layer.classList.add('loaded');
+  if(catalogCard(a.c)&&rootOf(current())===a.root&&L.Background&&L.Background.change)
+   L.Background.change(img.src);
+ })){
+  remove(layer);box.classList.add('sk-clear');
+ }
+}
 function fullScreen(a){
  var box=one(a.root,'.full-start-new,.full-start');
  if(!box||!config.details||!a.c||one(box,'.sk-synopsis'))return;
@@ -946,11 +1012,7 @@ function fullScreen(a){
  box.classList.toggle('sk-zoom',String(config.scale)==='150');
  box.classList.toggle('sk-edge',config.scale==='full');
  if(config.scale==='full')fitDetail(box,a.root);
- if(config.backdrop){
-  var surface=one(box,'.full-start-new__body,.full-start__body')||box;
-  var bg=el('div','sk-detail-art');surface.insertBefore(bg,surface.firstChild);
-  if(!catalogFrame(bg,c,'detail',one(a.root,'img.full-start__background'))){remove(bg);box.classList.add('sk-clear');}
- }
+ detailBackground(a,box);
  if(headline&&config.logo){
   var sit=el('div','sk-title-wrap');headline.parentNode.insertBefore(sit,headline);title(sit,c,'detail');
  }
@@ -972,7 +1034,7 @@ function clearDetails(){
   n.classList.remove('sk-detail','sk-mono','sk-lit','sk-clear','sk-zoom','sk-edge');
   n.style.removeProperty('--sk-inset');n.style.removeProperty('--sk-room');
  });
- all(d,'.sk-detail-art,.sk-title-wrap,.sk-info,.sk-synopsis,.sk-detail-q').forEach(remove);
+ all(d,'.sk-detail-art,.sk-page-art,.sk-title-wrap,.sk-info,.sk-synopsis,.sk-detail-q').forEach(remove);
 }
 
 // Each row participates in Lampa's vertical main.items navigation.

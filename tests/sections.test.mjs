@@ -464,3 +464,80 @@ console.log('OK Skin honors disabled reserves and missing keys, validates IDs, i
  assert.match(banner.image.src,/tt31378509/);assert.equal(sent.length,0);assert.equal(requests.length,0);
 }
 console.log('OK Skin shares external ID lookups and uses the same priority for the home slider');
+
+// Selecting a child closes its Select and opens the parent again. The
+// active controller at that instant is still "select" on TV builds.
+{
+ let active='settings_component',dialog,restores=0;
+ const ctx={text:String,config:{},fanKey:'',fanTemporary:false,write(){},control:()=>active,
+  L:{Select:{show(opts){dialog=opts;active='select';}},
+     Controller:{toggle(name){active=name;restores++;}}}};
+ vm.runInNewContext(part('skin','var backdropNames=','// Keep the personal')+
+  part('skin','function menu(','function read(')+part('skin','function backdropSettings(','function fanSettings('),ctx);
+ for(const slot of [0,1,2]){
+  ctx.backdropSettings();
+  dialog.onSelect(dialog.items[slot]);
+  dialog.onBack();
+  assert.equal(dialog.items[slot].selected,true);
+  dialog.onSelect(dialog.items[slot]);
+  dialog.onSelect(dialog.items[1]);
+  assert.equal(dialog.items[slot].selected,true);
+  assert.equal(active,'select');
+  dialog.onBack();
+  assert.equal(active,'settings_component');
+ }
+ assert.equal(restores,3);
+}
+console.log('OK Skin Back restores the original settings controller for all three slots');
+
+{
+ const {art,images,requests,finish}=skinArtTest();
+ for(const [tm,ids] of [[67075,[32182,37510,50172]],[85991,[38680,40417,42938]]]){
+  for(const mal_id of ids)assert.equal(art.frameRef({source:'hikka_ua',method:'tv',mal_id}).id,tm);
+ }
+ assert.equal(art.frameRef({source:'hikka_ua',method:'tv',mal_id:120}),null);
+ assert.equal(art.frameRef({source:'hikka_ua',method:'movie',mal_id:49310}),null);
+ const host={insertBefore(layer){this.layer=layer;}};
+ const img={parentNode:host,naturalWidth:500,naturalHeight:750,classList:{add(k){this.hidden=k;}}};
+ const active={};
+ Object.assign(art,{current:()=>active,rootOf:a=>a,one:()=>img,
+  el:(tag,cls)=>{if(tag==='img'){const next={};images.push(next);return next;}
+   return {classList:{contains:k=>cls.split(' ').includes(k),add(k){this.added=k;}},appendChild(i){this.image=i;}};}});
+ vm.runInNewContext(part('skin','function detailBackground(','function fullScreen('),art);
+ const changes=[];
+ art.L.Background={change:url=>changes.push(url)};
+ art.config.backdrop=false;
+ const c=Object.freeze({source:'tmdb',id:1170608,kinobaza_id:340832,method:'movie',poster_path:'/poster.jpg',backdrop_path:'/dune.jpg'});
+ art.detailBackground({root:active,c},{});
+ assert.equal(requests.length,0);
+ assert.ok(host.layer.classList.contains('sk-page-art'));
+ images.shift().onerror();
+ finish();
+ assert.equal(host.layer.image.src,'https://image.tmdb.org/t/p/w780/dune.jpg');
+ assert.deepEqual(changes,[host.layer.image.src]);
+ assert.equal(img.classList.hidden,'sk-behind-frame');
+ assert.equal(host.layer.classList.added,'loaded');
+ art.detailBackground({root:{},c:{source:'hikka_ua',method:'tv',mal_id:37510}},{});
+ assert.equal(requests[0].path,'tv/67075');
+ requests.shift().ok({id:67075,backdrop_path:'/mob.jpg'});
+ finish();
+ assert.equal(changes.length,1,'A background response cannot change another page');
+}
+console.log('OK Skin Hikka season IDs and KB page backdrop with the decorative frame disabled');
+
+{
+ const {requests,open,finish,images}=skinArtTest();
+ for(const [title,number,expected] of [['Example II',2,true],['Example 3rd Season',3,false],['Example: The Final Season',3,true]]){
+  const box=open({source:'hikka_ua',method:'tv',original_name:title,year:2024});
+  const search=requests.shift();
+  assert.equal(search.params.query,'Example');
+  search.ok({results:[{name:'Example',id:8866,first_air_date:'2020-01-01',genre_ids:[16]}]});
+  const info=requests.shift();
+  assert.equal(info.path,'tv/8866');
+  info.ok({id:8866,status:'Ended',number_of_seasons:3,backdrop_path:'/example.jpg',
+    seasons:[{season_number:number,air_date:expected?'2024-02-01':'2022-04-01'}]});
+  if(expected){finish(images.shift());assert.match(box.image.src,/example.jpg$/);}
+  else assert.equal(images.length,0);
+ }
+}
+console.log('OK Hikka parent search verifies season and release year before using artwork');
