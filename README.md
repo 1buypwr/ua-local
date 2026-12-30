@@ -11,6 +11,15 @@
 
 У KinoStrain для озвучення «Так, озвучимо!» доступний резервний плеєр. Якщо вибраний плеєр не надає посилання на відео, плагін перевіряє варіант TakOzvuchimo для того самого сезону й серії. Це працює і у зворотному напрямку.
 
+## UAKino 1.1 для Lampa
+
+Виберіть один варіант. У Lampa відкрийте **Налаштування → Розширення → Додати плагін**, вставте відповідну адресу та перезапустіть застосунок.
+
+- **Для Android TV без HAOS** — [UA Local 2.3.1 з UAKino 1.1](https://1buypwr.github.io/ua-local/uakino-tv-1.1.js). Перед установленням вимкніть інші копії UA Local та UAKino. У налаштуваннях **ua-local_v2.3.1** виберіть підключення `direct` і ввімкніть **UAKino.best**.
+- **Як доповнення до наявного UA Local** — [окремий плагін UAKino 1.1](https://1buypwr.github.io/ua-local/uakino-1.1.js). Він додає пошук на публічних сторінках. Для вибору озвучки в плеєрі потрібна версія UA Local з підтримкою UAKino.best.
+
+У картці фільму або серіалу виберіть **UAKino · Озвучки**. Якщо сайт запитує перевірку Cloudflare, пройдіть її вручну в браузері. Lampa й браузер можуть використовувати різні сеанси.
+
 ## UA Local HAOS 2.3.2
 
 - [Додати репозиторій у магазин Home Assistant](https://my.home-assistant.io/redirect/supervisor_store/?repository_url=https%3A%2F%2Fgithub.com%2F1buypwr%2Fua-local) · `https://github.com/1buypwr/ua-local`
