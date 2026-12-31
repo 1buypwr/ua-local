@@ -143,3 +143,47 @@ assert.equal(env.summary(mash).count,12);
 assert.equal(env.summary(mashHikka).count,12);
 assert.equal(env.summary(mash).next.s,1);
 console.log('OK Mashle: Hikka season, TMDB and KB totals, status and undo');
+
+// Changing the status directly must have the same effect as completing the show.
+times.clear();
+const drama={id:9301,source:'tmdb',name:'Drama',original_name:'Drama',method:'tv',
+  number_of_seasons:3,number_of_episodes:14,
+  seasons:[{season_number:0,episode_count:2},{season_number:1,episode_count:6},
+           {season_number:2,episode_count:6},{season_number:3,episode_count:2,air_date:'2099-01-01'}],
+  last_episode_to_air:{season_number:2,episode_number:4}};
+flags[drama.id]={look:true,book:true};
+env.playerTimeline(drama,1,1).handler(92,920,1000);
+env.playerTimeline(drama,1,2).handler(32,320,1000);
+env.setting=k=>k!=='auto'&&k!=='series';
+open(drama);select('Переглянуто');
+assert.equal(env.status(drama),'viewed');
+assert.equal(env.summary(drama).count,10);
+assert.equal(env.summary(drama).next,undefined);
+assert.equal(env.point(drama,1,1).t.time,920);
+assert.equal(env.point(drama,1,2).t.time,1000);
+assert.equal(env.point(drama,0,1).done,false);
+assert.equal(env.point(drama,2,5).done,false);
+assert.equal(env.point(drama,3,1).done,false);
+assert.ok(flags[drama.id].book);
+open(drama);select('↩ Скасувати останню зміну');
+assert.equal(env.status(drama),'look');
+assert.equal(env.summary(drama).count,1);
+assert.equal(env.point(drama,1,2).t.time,320);
+assert.equal(env.point(drama,1,2).t.percent,32);
+env.setting=()=>true;
+delete flags[two.id];delete flags[one.id];
+open(two);select('Переглянуто');
+assert.equal(env.summary(two).count,13);
+assert.equal(env.summary(one).count,0);
+assert.equal(env.summary(tmSolo).count,13);
+open(kbSolo);select('Переглянуто');
+assert.equal(env.summary(tmSolo).count,25);
+assert.equal(env.summary(kbSolo).count,25);
+open(kbSolo);select('↩ Скасувати останню зміну');
+assert.equal(env.summary(tmSolo).count,13);
+const film={id:9302,method:'movie',title:'Film'};
+const saved=times.size;
+open(film);select('Переглянуто');
+assert.equal(env.status(film),'viewed');
+assert.equal(times.size,saved);
+console.log('OK watched status: 10/10 aired, Hikka release only, KB and TMDB, undo and movies');

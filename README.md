@@ -1,9 +1,9 @@
-# UA Local 2.3.1 та Sync 1.7.1 для Lampa
+# UA Local 2.3.1 та Sync 1.7.2 для Lampa
 
 Додайте обидва посилання в **Налаштування → Розширення** та перезапустіть Lampa.
 
 - [UA Local 2.3.1](https://1buypwr.github.io/ua-local/ua-local_v2.3.1.js)
-- [Sync 1.7.1](https://1buypwr.github.io/ua-local/sync.js) · [Інструкція](sync/README.md)
+- [Sync 1.7.2](https://1buypwr.github.io/ua-local/sync.js) · [Інструкція](sync/README.md)
 
 Для переходу на 2.3.1 замініть старе посилання на `ua-local_v2.3.1.js` і повністю перезапустіть Lampa. Залиште активною лише одну збірку UA Local. Адреси `ua-local_v2.1.js`, `ua-local_v2.2.js` та `ua-local_v2.3.js` зберігають попередню версію.
 

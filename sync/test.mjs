@@ -38,7 +38,7 @@ try{
   async function device(){
     const code=(await tg('/pair')).match(/\d{12}/)[0],store={},actions={},events={},times={},marks=[];
     let menu;
-    const full={card:[],book:[],history:[],like:[]};
+    const full={card:[],book:[],history:[],like:[],viewed:[],look:[]};
     const listener={follow:(key,fn)=>events[key]=fn};
     class XHR{
       open(method,url){this.route=url.split('/').pop();this.headers={};}
@@ -52,10 +52,11 @@ try{
     const Lampa={Utils:{hash:t=>String(t.length)},SettingsApi:{addComponent(){},addParam:p=>actions[p.param.name]=p.onChange},
       Storage:{set:(k,v)=>prefs[k]=v,get:(k,v)=>k==='sync_server'?'https://sync.test':prefs[k]??v},Controller:{enabled:()=>({}),toggle(){}},
       Select:{show:m=>menu=m},Input:{edit:(opts,fn)=>fn(opts.layout?code:'Кіно')},Player:{listener},PlayerVideo:{listener},
-      Favorite:{listener,full:()=>full,read(){},check:c=>Object.fromEntries(['book','history','like'].map(t=>[t,full[t].includes(c.id)])),
+      Favorite:{listener,full:()=>full,read(){},check:c=>Object.fromEntries(['book','history','like','viewed','look'].map(t=>[t,full[t].includes(c.id)])),
+        toggle(tag,c){const on=!this.check(c)[tag];if(on)this.add(tag,c);else this.remove(tag,c);return on;},
         add(tag,c){marks.push([tag,c.id]);(full[tag]||=[]).unshift(c.id);full.card.push(c);events.add({where:tag,card:c});},
         remove(tag,c){full[tag]=full[tag].filter(id=>id!==c.id);events.remove({where:tag,card:c,method:'id'});}},
-      Timeline:{listener,view:h=>times[h],update:r=>times[r.hash]=r},Noty:{show(){}}};
+      Timeline:{listener,view:h=>times[h],update(r){times[r.hash]=r;events.update({data:{hash:r.hash,road:r}});}},Noty:{show(){}}};
     vm.runInNewContext(readFileSync('../sync.js','utf8'),{Lampa,window:win,
       localStorage:{getItem:k=>store[k],setItem:(k,v)=>store[k]=v},setInterval(){},setTimeout(){},XMLHttpRequest:XHR});
     const state=()=>JSON.parse(store.sync_d1_0||'{}');
@@ -65,7 +66,7 @@ try{
     }
     actions.sync_pair();await wait(()=>state().last);
     assert.equal((await post('pair',{code})).status,403);
-    return {timeline:win.SyncEpisodes.timeline,state,events,times,marks,actions,wait,full,choose:i=>menu.onSelect(menu.items[i]),refresh:()=>actions.sync_restore()};
+    return {favorite:Lampa.Favorite,timeline:win.SyncEpisodes.timeline,state,events,times,marks,actions,wait,full,choose:i=>menu.onSelect(menu.items[i]),refresh:()=>actions.sync_restore()};
   }
   const a=await device();
   a.events.add({where:'book',card:{id:12,title:'Demo',url:'private'}});
@@ -246,6 +247,22 @@ try{
   assert.equal((await hua({action:'save',slug:'test',status:'watching',episodes:3})).status,200);
   assert.deepEqual(saved,{score:8,episodes:7,note:'test',rewatches:1,status:'watching'});
   global.fetch=telegram;
+  // The stock Lampa action must send episode marks as well as the status.
+  const show={source:'tmdb',id:98765,name:'Status test',original_name:'Status test',number_of_seasons:1,
+    number_of_episodes:12,next_episode_to_air:{season_number:1,episode_number:11,air_date:'2099-01-01'}};
+  a.timeline(show,1,2).handler(25,300,1200);
+  assert.equal(a.favorite.toggle('viewed',show),true);
+  await a.refresh();await b.refresh();
+  assert.ok(b.favorite.check(show).viewed);
+  for(let n=1;n<=10;n++)assert.equal(b.timeline(show,1,n).percent,100);
+  assert.equal(b.timeline(show,1,11).percent,0);
+  assert.equal(Object.keys(b.state().pending).length,0);
+  a.actions.sync_undo();
+  await a.refresh();await b.refresh();
+  assert.equal(b.favorite.check(show).viewed,false);
+  assert.equal(b.timeline(show,1,1).percent,0);
+  assert.equal(b.timeline(show,1,2).time,300);
+  console.log('OK Sync: native watched action, 10/10 released episodes and undo on two devices');
   await tg('/revoke '+a.state().id);
   assert.equal((await call(a,[])).status,401);
   assert.equal((await call(b,[])).status,200);

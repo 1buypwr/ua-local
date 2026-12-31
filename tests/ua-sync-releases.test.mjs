@@ -11,7 +11,7 @@ function block(src,a,b){
 assert.equal(ua,read('ua-local_v2.1.js'));
 assert.equal(ua,read('ua-local_v2.2.js'));
 assert.ok(ua.includes("window.uaLocalVersion = '2.3'"));
-assert.ok(sync.includes("version:'1.7.1'"));
+assert.ok(sync.includes("version:'1.7.2'"));
 assert.equal(block(ua,'releasePlan','animeMap'),block(sync,'releasePlan','releaseCard'));
 const prefs=new Map(),times=new Map();
 const S={get:(k,v)=>prefs.get(k)??v,set:(k,v)=>prefs.set(k,v)};
