@@ -1,9 +1,9 @@
-/* UAKino v2.2.0 · Lampa / Siaivo · UA Local optional */
+/* UAKino v2.2.1 · Lampa / Siaivo · UA Local optional */
 (function (w, $) {
     'use strict';
     var L=w.Lampa, KEY='ukv2_site', active=null;
     if(!L||!L.Listener||!$||w.UAKinoV2)return;
-    w.UAKinoV2={version:'2.2.0'};
+    w.UAKinoV2={version:'2.2.1'};
     var cards=new WeakMap();
     var BEST = 'uakino.best', TOP = 'uakino.top';
     // Only an explicitly selected HTTPS origin can receive queries.
@@ -48,15 +48,18 @@
         if (!allowed(domain)||!term||/^\.+$/.test(term)) return '';
         try {return 'https://'+domain+'/search/'+encodeURIComponent(term)+'/';} catch(_){return '';}
     }
-    // Lampaf Lite 1.8.7 adds a MIME type to non-magnet links. UAKino Link
-    // accepts that typed URI and forwards only its numeric ID to ua.kino.
     function launch(url) {
-        var id=movieId(pageURL(url)),android=w.AndroidJS;
-        if(!id)return 'Некоректна адреса фільму.';
+        var id=movieId(pageURL(url));
+        return id?sendId(id):'Некоректна адреса фільму.';
+    }
+    // Lampaf Lite 1.8.7 checks startsWith("magnet") before adding a torrent MIME
+    // type. Link 1.1 registers a distinct scheme and never handles magnet: links.
+    function sendId(id) {
+        var android=w.AndroidJS;
         if(!android||typeof android.openTorrentLink!=='function')
             return 'Ця версія Lampa не підтримує запуск через UAKino Link.';
         try{
-            if(android.openTorrentLink('uakino://movie/'+id,'{}')!==false)return '';
+            if(android.openTorrentLink('magnet-ualink://movie/'+id,'{}')!==false)return '';
         }catch(_){}
         return 'Не вдалося передати номер фільму в UAKino Link.';
     }
@@ -241,7 +244,7 @@
             w.addEventListener('pagehide',clearWatch);
             watch=setTimeout(function(){
                 clearWatch();
-                if(!document.hidden&&foreground())note('Фільм знайдено. Якщо UAKino не відкрився, перевірте встановлення UAKino Link та UAKino.');
+                if(!document.hidden&&foreground())note('Фільм знайдено. Якщо UAKino не відкрився, утримуйте OK і виберіть «Перевірити UAKino Link 1.1».');
             },3500);
         }
         status('idle');
@@ -455,7 +458,11 @@
                 options.push(row('Вставити посилання','На фільм або сезон',paste));
                 options.push(row('Ввести іншу назву',host,function(){custom(q);}));
             }
-            menu('UAKino · '+host,options,back);
+            options.push(row('Перевірити UAKino Link 1.1','Відкрити «Аватар» (2009) без пошуку',function(){
+                var error=sendId('25');
+                if(error)note(error);
+            }));
+            menu('UAKino '+w.UAKinoV2.version+' · '+host,options,back);
         }
         // Lampa may emit both a pointer event and hover:enter for one press.
         var ignoreUntil=0;

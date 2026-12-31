@@ -22,7 +22,7 @@ assert.deepEqual(hooks.map(([k])=>k), ['activity','full']);
 assert.equal(window.uaLocalLoaded, undefined);
 assert.equal(opened.length, 0);
 const { site, hostname, launch, identity, exact, pageURL, searchURL, bindings, issue, second } = window.test;
-assert.equal(window.UAKinoV2.version,'2.2.0');
+assert.equal(window.UAKinoV2.version,'2.2.1');
 assert.equal(site(),'uakino.top');
 assert.equal(hostname(' HTTPS://UAKINO.TOP/ua/ '),'uakino.top');
 assert.equal(hostname('mirror.example.org'),'mirror.example.org');
@@ -57,7 +57,14 @@ assert.equal(searchURL('uakino.best','..'),'');
 const search=searchURL('uakino.best',"Хто вбив Беккі?");
 assert.equal(search,'https://uakino.best/search/'+encodeURIComponent('Хто вбив Беккі?')+'/');
 launch(filmURL+'?x=private'); launch(tvURL); launch(search);
-assert.deepEqual(opened,[['uakino://movie/25','{}'],['uakino://movie/29213','{}']]);
+assert.deepEqual(opened,[['magnet-ualink://movie/25','{}'],['magnet-ualink://movie/29213','{}']]);
+// Mirror the MIME decision in Lampaf Lite 1.8.7 (343).
+for (const [uri] of opened) {
+  const mime = uri.startsWith('magnet') ? null : 'application/x-bittorrent';
+  assert.equal(mime,null);
+  assert.equal(new URL(uri).protocol,'magnet-ualink:');
+  assert.notEqual(new URL(uri).protocol,'magnet:');
+}
 window.AndroidJS={};
 assert.ok(launch(filmURL));
 window.AndroidJS.openTorrentLink=()=>false;

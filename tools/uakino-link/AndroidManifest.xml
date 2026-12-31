@@ -1,14 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.ualocal.uakinolink" android:versionCode="1" android:versionName="1.0">
+    package="app.ualocal.uakinolink" android:versionCode="2" android:versionName="1.1">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
-    <application android:label="UAKino Link" android:allowBackup="false">
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <application android:label="UAKino Link" android:allowBackup="false"
+        android:icon="@android:drawable/ic_media_play" android:banner="@android:drawable/ic_media_play">
         <activity android:name=".LinkActivity" android:theme="@android:style/Theme.NoDisplay"
             android:exported="true" android:excludeFromRecents="true" android:noHistory="true">
             <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="magnet-ualink" android:host="movie"/>
+            </intent-filter>
+            <!-- Compatibility with 2.2.0 and clients that always specify a type. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:mimeType="application/x-bittorrent" android:scheme="uakino" android:host="movie"/>
+                <data android:scheme="magnet-ualink"/>
             </intent-filter>
         </activity>
     </application>
