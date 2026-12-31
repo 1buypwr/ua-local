@@ -1,14 +1,22 @@
-/* UAKino v2.1.0 · Lampa / Siaivo · UA Local optional */
+/* UAKino v2.2.0 · Lampa / Siaivo · UA Local optional */
 (function (w, $) {
     'use strict';
     var L=w.Lampa, KEY='ukv2_site', active=null;
     if(!L||!L.Listener||!$||w.UAKinoV2)return;
-    w.UAKinoV2={version:'2.1.0'};
+    w.UAKinoV2={version:'2.2.0'};
     var cards=new WeakMap();
     var BEST = 'uakino.best', TOP = 'uakino.top';
-    function site() {
-        try { return L.Storage.get(KEY, BEST) === TOP ? TOP : BEST; } catch (_) { return BEST; }
+    // Only an explicitly selected HTTPS origin can receive queries.
+    function hostname(raw) {
+        var host=String(raw||'').trim().toLowerCase().replace(/^https:\/\//,'').replace(/\/(?:ua\/?)?$/,'');
+        if(host.length>190||!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host)||
+            /\.(?:local|localhost|internal|lan|home|arpa|invalid|test|example|onion)$/.test(host))return '';
+        return host;
     }
+    function site() {
+        try { return hostname(L.Storage.get(KEY,TOP))||TOP; } catch (_) { return TOP; }
+    }
+    function allowed(host) {return host===TOP||host===BEST||host===site();}
     function clean(v) { return String(v || '').replace(/\s+/g,' ').trim().slice(0,190); }
     function norm(v) { return clean(v).toLowerCase().replace(/[’ʼ']/g,'').replace(/[\s._–—-]+/g,' '); }
     function safe(s) {
@@ -23,29 +31,34 @@
     function pageURL(raw,origin) {
         var href=String(raw||'').trim().split(/[?#]/)[0];
         if (origin && /^\/[^/]/.test(href)) href='https://'+origin+href;
-        if (!/^https:\/\/uakino\.(best|top)\/(?:filmy|seriesss|serialy|series|animeukr|cartoon)\/(?:[\w-]+\/)*\d+-[\w%.-]+\.html$/i.test(href) ||
-            href.length>600 || /%(?![a-f\d]{2})|%(?:2f|5c|0.|1.|25|23|3b|3f)/i.test(href)) return '';
+        if (href.length>600 || !/^https:\/\/[a-z\d.-]+\/(?:filmy|seriesss|serialy|series|animeukr|cartoon)\/(?:[\w-]+\/)*[1-9]\d{0,9}-[\w%.-]+\.html$/i.test(href) ||
+            /%(?![a-f\d]{2})|%(?:2f|5c|0.|1.|25|23|3b|3f)/i.test(href)) return '';
         try {
             var u=new URL(href);
-            if (origin && u.hostname!==origin) return '';
-            if (u.hostname!==BEST && u.hostname!==TOP) return '';
-            return u.href;
+            if (!allowed(u.hostname)||(origin&&u.hostname!==origin))return '';
+            return movieId(u.href)?u.href:'';
         } catch(_){return '';}
     }
+    function movieId(page) {
+        var m=page.split('/').pop().match(/^([1-9]\d{0,9})-/);
+        return m && +m[1]<=2147483647 ? m[1] : '';
+    }
     function searchURL(domain,q) {
-        var term=clean(q);
-        if ((domain!==BEST&&domain!==TOP) || !term || /^\.+$/.test(term) || /[\/\\]/.test(term)) return '';
+        var term=clean(q).replace(/[\/\\]+/g,' ').trim();
+        if (!allowed(domain)||!term||/^\.+$/.test(term)) return '';
         try {return 'https://'+domain+'/search/'+encodeURIComponent(term)+'/';} catch(_){return '';}
     }
-    // Explicit package intent; never fall back to a browser.
+    // Lampaf Lite 1.8.7 adds a MIME type to non-magnet links. UAKino Link
+    // accepts that typed URI and forwards only its numeric ID to ua.kino.
     function launch(url) {
-        var page=pageURL(url);
-        if(!page)return note('Потрібне посилання на конкретний фільм або сезон UAKino.');
-        if(!/Android/i.test(w.navigator.userAgent)&&!w.AndroidJS)
-            return note('Запуск UAKino доступний лише на Android.');
-        var intent='intent://'+page.slice(8)+'#Intent;scheme=https;action=android.intent.action.VIEW;package=ua.kino;end';
-        try { w.location.href=intent; }
-        catch(_){note('Не вдалося запустити UAKino. Перевірте встановлення застосунку.');}
+        var id=movieId(pageURL(url)),android=w.AndroidJS;
+        if(!id)return 'Некоректна адреса фільму.';
+        if(!android||typeof android.openTorrentLink!=='function')
+            return 'Ця версія Lampa не підтримує запуск через UAKino Link.';
+        try{
+            if(android.openTorrentLink('uakino://movie/'+id,'{}')!==false)return '';
+        }catch(_){}
+        return 'Не вдалося передати номер фільму в UAKino Link.';
     }
     function seasonHint(s){
         var value=clean(s).replace(/[-_]/g,' ');
@@ -132,7 +145,7 @@
             var card=a.closest('.short-item,.movie-item,article')||a.parentNode;
             var year=field(card,'a[href*="/find/year/"],a[href*="/xfsearch/year/"],.full-year,.release-year').match(/\b(?:19|20)\d{2}\b/);
             var label=field(card,'.full-season');
-            var num=seasonHint(label)||seasonHint(url.split('/').pop().replace(/\.html$/,''));
+            var num=seasonHint(label)||seasonHint(name)||seasonHint(url.split('/').pop().replace(/\.html$/,''));
             var series=!!label||!!num||/\/(?:seriesss|serialy|series|anime-series|cartoonseries)\//i.test(url);
             seen[url]=1;
             items.push({url:url,title:name,series:series,season:num,year:year?+year[0]:null,
@@ -188,12 +201,50 @@
             return;
         }
         var title=clean(movie.title||movie.name), original=clean(movie.original_title||movie.original_name);
-        var caption='UAKino';
         var button=$('<div role="button" aria-label="UAKino" class="full-start__button selector ukv2-button" title="UAKino"><svg viewBox="0 0 24 24" fill="none" width="22" height="22" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="2" y="4.5" width="20" height="15" rx="4"/><path d="M10 8.5v7l6-3.5z" fill="currentColor" stroke="none"/></svg><span style="display:inline!important">UAKino</span></div>');
         state.button=button[0];state.bar=actions[0];
         actions.append(button);
         var unwatch=second(actions[0],button[0]);
-        var ctl=L.Controller,host=site(),held=Object.create(null),cache=Object.create(null),automatic=false;
+        var ctl=L.Controller,held=Object.create(null),automatic=false,watch=null;
+        var colors={found:'#14763d',error:'#b52334'};
+        function status(kind,message){
+            var label=message?'UAKino · '+message:'UAKino',style=button[0].style;
+            button.find('span').text(kind==='searching'?'Пошук…':'UAKino');
+            button.attr({'data-ukv2-state':kind,'aria-label':label,title:label,'aria-busy':kind==='searching'?'true':'false'});
+            button.toggleClass('loading',kind==='searching');
+            if(colors[kind]){
+                style.setProperty('background',colors[kind],'important');
+                style.setProperty('color','#fff','important');
+            }else{
+                style.removeProperty('background');
+                style.removeProperty('color');
+            }
+        }
+        function fail(message){
+            status('error',message);
+            note('UAKino · '+message);
+        }
+        function clearWatch(){
+            clearTimeout(watch);
+            watch=null;
+            document.removeEventListener('visibilitychange',away);
+            w.removeEventListener('pagehide',clearWatch);
+        }
+        function away(){if(document.hidden)clearWatch();}
+        function openMovie(url){
+            clearWatch();
+            status('found','Знайдено');
+            var error=launch(url);
+            if(error)return fail('Знайдено. '+error);
+            // The native method returns before startActivity runs. Do not retry.
+            document.addEventListener('visibilitychange',away);
+            w.addEventListener('pagehide',clearWatch);
+            watch=setTimeout(function(){
+                clearWatch();
+                if(!document.hidden&&foreground())note('Фільм знайдено. Якщо UAKino не відкрився, перевірте встановлення UAKino Link та UAKino.');
+            },3500);
+        }
+        status('idle');
         function live(){
             var page=L.Activity&&L.Activity.active&&L.Activity.active();
             return cards.get(owner)===state&&document.body.contains(button[0])&&(!page||!page.activity||page.activity===owner);
@@ -235,35 +286,38 @@
             return direct;
         }
         function appRow(url,caption){
-            return row(caption||'Відкрити в UAKino',url.split('/')[2],function(){launch(url);});
+            return row(caption||'Відкрити в UAKino',url.split('/')[2],function(){openMovie(url);});
         }
         function failure(err,url){
             var domain=url.split('/')[2];
             if(err.hold)held[domain]=err;
-            if(automatic)return note('UAKino · '+err.title);
+            if(automatic)return fail(err.title);
+            status('error',err.title);
             menu('UAKino · '+err.title,[
                 row('Вставити посилання','На фільм або сезон',paste),
-                row('Параметри UAKino',host,main),
+                row('Параметри UAKino',site(),main),
                 row('Назад',err.text,back)
             ],back);
         }
         function start(){
             stop();
-            button.addClass('loading').attr({'aria-busy':'true',title:'UAKino · Пошук…'});
-            active={owner:owner,reset:function(){button.removeClass('loading').attr({'aria-busy':'false',title:caption});}};
+            status('searching','Пошук…');
+            active={owner:owner,reset:function(){status('idle');}};
             return active;
         }
         function request(url,success){
-            if(!url)return note('Перевірте назву або адресу.');
-            var domain=url.split('/')[2],hit=cache[url];
-            if(hit&&Date.now()-hit.at<180000)return success(hit.data);
+            var domain=url.split('/')[2],initial=getCard();
+            function relevant(){
+                var current=getCard();
+                return !document.hidden&&foreground()&&domain===site()&&initial.key===current.key&&initial.season===current.season;
+            }
             if(held[domain])return failure(held[domain],url);
             if(!L.Reguest)return failure(issue(0),url);
             var job=start(),net;
             function finish(status,body,marker){
                 if(active!==job)return;
                 job.req=null;stop();
-                if(!foreground())return;
+                if(!relevant())return;
                 var err=issue(status,body,marker);
                 if(err)return failure(err,url);
                 if(typeof body!=='string'||!body.trim()||body.length>3500000)
@@ -271,13 +325,12 @@
                 var data;
                 try{data=catalogue(doc(body),domain);}
                 catch(_){return failure({title:'Невідомий формат сторінки',text:domain},url);}
-                if(Object.keys(cache).length>=5)cache=Object.create(null);
-                cache[url]={data:data,at:Date.now()};
+                if(!data)return failure({title:'Невідомий формат сторінки',text:domain},url);
                 success(data);
             }
             job.timer=setTimeout(function(){
                 if(active!==job)return;
-                stop();if(foreground())failure(issue(408),url);
+                stop();if(relevant())failure(issue(408),url);
             },12000);
             try{
                 net=job.req=new L.Reguest();
@@ -297,15 +350,15 @@
             if(c.key&&bindings(c.key)!==url)items.push(row('Зберегти й відкрити',
                 (title||original)+' · '+season(c.tv?String(c.season):''),function(){
                     if(!bindings(c.key,url))note('Не вдалося зберегти посилання.');
-                    launch(url);
+                    openMovie(url);
                 }));
-            menu(caption||'UAKino',items,exit||main);
+            menu(safe(caption)||'UAKino',items,exit||main);
         }
         function paste(){
             edit('Посилання на картку UAKino',currentLink(getCard()),function(raw){
                 var url=pageURL(raw);
                 if(!url){
-                    note('Вставте HTTPS-посилання на фільм або сезон із uakino.best чи uakino.top.');
+                    note('Вставте HTTPS-посилання на фільм або сезон із вибраного сайту UAKino.');
                     return main();
                 }
                 confirmPage(url,url.split('/').pop(),main);
@@ -313,12 +366,17 @@
         }
         function byTitle(q,auto,card,prior){
             card=card||getCard();
-            var url=searchURL(host,q);
-            if(!url){note('Введіть назву фільму або серіалу.');if(!auto)return main();return;}
+            var host=site(),url=searchURL(host,q);
+            if(!url){
+                if(auto&&card.titles[1]&&!prior)return byTitle(card.titles[1],true,card,[]);
+                fail('Перевірте назву фільму або серіалу.');
+                if(!auto)main();
+                return;
+            }
             request(url,function(items){
                 if(prior){
                     var seen=Object.create(null);
-                    items=prior.concat(items||[]).filter(function(it){
+                    items=prior.concat(items).filter(function(it){
                         if(seen[it.url])return false;
                         seen[it.url]=true;return true;
                     });
@@ -326,47 +384,68 @@
                 var now=getCard();
                 if(now.key!==card.key||now.season!==card.season)return;
                 if(auto){
-                    var found=items&&exact(items,now);
-                    if(found)return launch(found.url);
+                    var found=exact(items,now);
+                    if(found)return openMovie(found.url);
                     var other=card.titles[1];
-                    if(!prior&&items&&other&&norm(q)!==norm(other)&&(!items.length||card.year))
+                    if(!prior&&other&&norm(q)!==norm(other)&&(!items.length||card.year))
                         return byTitle(other,true,card,items);
-                    return note('UAKino: однозначного збігу не знайдено.');
+                    return fail(items.length?'Однозначного збігу немає. Утримуйте OK для вибору.':'Нічого не знайдено.');
                 }
+                if(items.length)status('found','Знайдено збігів — '+items.length);
+                else status('error','Нічого не знайдено');
                 function render(){
                     var options=[];
-                    (items||[]).forEach(function(it){
+                    items.forEach(function(it){
                         options.push(row(it.title,it.description||host,function(){confirmPage(it.url,it.title,render);}));
                     });
                     options.push(row('Інша назва',q,function(){custom(q);}),
                         row('Вставити посилання','На фільм або сезон',paste));
-                    menu(items&&items.length?'UAKino · '+clean(q):items?'Збігів немає':'Невідомий формат пошуку',options,main);
+                    menu(items.length?'UAKino · '+safe(q):'Збігів немає',options,main);
                 }
                 render();
             });
         }
         function quick(){
             automatic=true;
-            var c=getCard(),url=currentLink(c);
-            if(url)return launch(url);
-            if(!c.titles.length)return note('UAKino: назва відсутня.');
+            clearWatch();
+            var c=getCard(),pinned=bindings(c.key);
+            if(pinned)return openMovie(pinned);
+            if(!c.titles.length){
+                var direct=currentLink(c);
+                return direct?openMovie(direct):fail('Назва відсутня.');
+            }
             byTitle(c.titles[0],true,c);
         }
         function custom(q) {edit('Назва фільму або серіалу',q||'',byTitle,main);}
         function changeSite(){
-            menu('Сайт для пошуку', [BEST,TOP].map(function(h){
-                return row(h,h===host?'Вибрано':'Зберегти для наступних карток',function(){
-                    host=h;try{L.Storage.set(KEY,h);}catch(_){}
-                    main();
-                },h===host);
-            }),main);
+            var host=site();
+            function save(raw){
+                var next=hostname(raw);
+                if(!next){
+                    note('Введіть домен або адресу HTTPS без шляху, порту чи параметрів.');
+                    return changeSite();
+                }
+                try{L.Storage.set(KEY,next);}catch(_){return note('Не вдалося зберегти адресу.');}
+                if(site()!==next)return note('Не вдалося зберегти адресу.');
+                status('idle');
+                note('Пошук UAKino · '+next);
+            }
+            var options=[TOP,BEST].map(function(h){
+                return row(h,h===host?'Вибрано':'Використовувати для пошуку',function(){save(h);},h===host);
+            });
+            if(L.Input&&L.Input.edit)options.push(row('Ввести адресу','Назви фільмів надсилатимуться цьому сайту',function(){
+                edit('Адреса сайту UAKino (HTTPS)','https://'+host,save,changeSite);
+            }));
+            menu('Сайт для пошуку · '+host,options,main);
         }
         function main(){
             automatic=false;
-            var c=getCard(),q=c.titles[0]||'',original=c.titles[1],link=currentLink(c),options=[];
+            var host=site(),c=getCard(),q=c.titles[0]||'',original=c.titles[1],link=currentLink(c);
+            var options=[row('Сайт для пошуку',host,changeSite)];
             if(link)options.push(appRow(link));
             if(bindings(c.key))options.push(row('Забути посилання',season(c.tv?String(c.season):''),function(){
                 if(!bindings(c.key,''))note('Не вдалося видалити посилання.');
+                status('idle');
                 main();
             }));
             if(q)options.push(row('Вибрати сторінку',q,function(){byTitle(q);}));
@@ -376,8 +455,6 @@
                 options.push(row('Вставити посилання','На фільм або сезон',paste));
                 options.push(row('Ввести іншу назву',host,function(){custom(q);}));
             }
-            var url=searchURL(host,q);
-            options.push(row('Сайт для пошуку',host,changeSite));
             menu('UAKino · '+host,options,back);
         }
         // Lampa may emit both a pointer event and hover:enter for one press.
@@ -386,7 +463,7 @@
             if(event&&event.preventDefault)event.preventDefault();
             if(!live()||Date.now()<ignoreUntil)return;
             ignoreUntil=Date.now()+650;
-            stop();main();
+            clearWatch();stop();main();
         });
         button.on('hover:enter click',function(){
             if(!live()||Date.now()<ignoreUntil)return;
@@ -394,7 +471,22 @@
             if(active&&active.owner===owner){stop();return note('Пошук скасовано.');}
             stop();quick();
         });
-        state.dispose=unwatch;
+        // Do not show a previous season's result after switching seasons.
+        var selected=getCard().season,observer;
+        if(w.MutationObserver&&selected!==null){
+            observer=new w.MutationObserver(function(){
+                var next=getCard().season;
+                if(next===selected)return;
+                selected=next;
+                if(active&&active.owner===owner)stop();
+                clearWatch();status('idle');
+            });
+            observer.observe(root[0],{childList:true,subtree:true,attributes:true,attributeFilter:['aria-pressed','data-season']});
+        }
+        state.dispose=function(){
+            if(observer)observer.disconnect();
+            clearWatch();unwatch();button.off().remove();
+        };
         if(foreground()&&ctl.collectionAppend)ctl.collectionAppend(button);
     }
     function dispose(owner){

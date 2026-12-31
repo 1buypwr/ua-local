@@ -1,0 +1,142 @@
+// Offline Lampa UI double. No browser, network, packages or external modules.
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+let current, selected='1', observer, timer=0;
+const tasks=new Map();
+const bar={children:[],contains:b=>b===current};
+const actions={length:1,0:bar,first(){return this},append(b){current=b;bar.children=[b];}};
+const root={0:{},find:s=>s===bar||s.includes('__buttons')?actions:{attr:()=>selected}};
+function button(){
+  const events={},attrs={},css={};
+  return {
+    get 0(){return this},find:()=>({text:v=>attrs.label=v}),parentNode:bar,getClientRects:()=>[1],
+    attr(a){if(typeof a==='string')return attrs[a];Object.assign(attrs,a);return this;},
+    style:{setProperty:(k,v)=>css[k]=v,removeProperty:k=>delete css[k]},
+    css, toggleClass(){return this},on(ev,cb){for(const k of ev.split(' '))events[k]=cb},
+    trigger(ev){events[ev]()},off(){return this},remove(){bar.children=[];current=null}
+  };
+}
+function $(arg){
+  if(arg===root||arg==='#card')return root;
+  if(arg==='.ukv2-button')return current;
+  if(arg==='.ual-seasons button')return {attr(k,v){selected=String(v);observer()}};
+  return button();
+}
+const document={body:{contains:e=>current===e},addEventListener(){},removeEventListener(){},
+  createElement(tag){
+    assert.equal(tag,'template');
+    return {set innerHTML(html){
+      const rows=[...html.matchAll(/<div class="movie-item short-item">(?:<div class="full-season">([^<]*)<\/div>)?<a class="movie-title" href="([^"]+)">([^<]*)<\/a><a href="[^"]+">(\d+)<\/a>/g)];
+      const list=rows.map(([,season,href,textContent,year])=>({
+        textContent, getAttribute:()=>href, closest:()=>({querySelector:q=>{
+          if(q.includes('find/year'))return {textContent:year};
+          if(q==='.full-season'&&season)return {textContent:season};
+        }})
+      }));
+      this.content={querySelector:()=>html.includes('id="dle-content"')?{querySelectorAll:()=>list,querySelector:()=>null}:null};
+    }};
+  }
+};
+const window={$,addEventListener(){},removeEventListener(){},navigator:{userAgent:'Android'},
+  MutationObserver:class{
+    constructor(cb){this.cb=cb}
+    observe(el){if(el===root[0])observer=this.cb}
+    disconnect(){}
+  }
+};
+const context={window,document,URL,Date:{now:()=>now},
+  setTimeout(fn,ms){tasks.set(++timer,{fn,ms});return timer;},
+  clearTimeout(n){tasks.delete(n);}
+};
+
+const hooks={},pending=[],opened=[],notes=[],menus=[],store={};
+
+const owner={render:()=>$('#card')};
+const test={hooks,pending,opened,notes,menus,store,owner};
+let now=10000;
+test.press=(event='hover:enter')=>{now+=1000;$('.ukv2-button').trigger(event);};
+test.mount=movie=>{hooks.activity({type:'destroy',activity:owner}); hooks.full({type:'complite',object:{activity:owner},data:{movie}})};
+test.select=title=>{let m=menus.at(-1);m.onSelect(m.items.find(i=>i.title===title))};
+window.Lampa={
+  Storage:{get:(k,d)=>store[k]??d,set:(k,v)=>store[k]=v},
+  Activity:{active:()=>({activity:owner})},
+  Listener:{follow:(ev,fn)=>hooks[ev]=fn},Controller:{enabled:()=>({name:'full_start'}),toggle(){}},
+  Select:{show:o=>menus.push(o)}, Noty:{show:msg=>notes.push(msg)},
+  Input:{edit:(o,cb)=>test.edit=cb},
+  Reguest:class {
+    timeout(t){if(t!==10000)throw Error('deadline')}
+    native(url,ok,fail,post,opts){if(opts.dataType!=='text')throw Error('wrong type');pending.push({url,ok,fail});}
+    clear(){test.cleared=true;}
+  }
+};
+window.AndroidJS={openTorrentLink:(uri,json)=>{opened.push([uri,json]);return true}};
+
+vm.runInNewContext(readFileSync(new URL('../UAKino_v2.js',import.meta.url),'utf8'),context);
+function mount(movie) {
+  test.mount(movie);
+  for (const [id,t] of tasks) if(!t.ms){tasks.delete(id);t.fn()}
+  assert.ok(current);
+}
+function state(kind,col){
+  assert.equal(current.attr('data-ukv2-state'),kind);
+  assert.equal(current.attr('label'),kind==='searching'?'Пошук…':'UAKino');
+  if(col)assert.equal(current.css.background,col);
+}
+const green=()=>state('found','#14763d'),red=()=>state('error','#b52334');
+
+const html=(content)=>'<div id="dle-content"><div class="clearfix">'+content+'</div></div>';
+const article=(id=25,name='Аватар',year=2009,season='')=>'<div class="movie-item short-item">'+(season?'<div class="full-season">'+season+' сезон / 1-3 серія</div>':'')+'<a class="movie-title" href="/'+(season?'seriesss/drama_series/':'filmy/genre-action/')+id+'-avatar.html">'+name+'</a><a href="/find/year/'+year+'/">'+year+'</a></div>';
+const result=body=>test.pending.shift().ok(body);
+const press=()=>test.press();
+const fail=code=>test.pending.shift().fail({status:code});
+const film={id:100,title:'Аватар',release_date:'2009-12-15',method:'movie'};
+mount(film);state('idle');
+assert.equal(test.pending.length,0);
+test.press();$('.ukv2-button').trigger('click');
+state('searching');assert.equal(test.pending.length,1);
+assert.equal(test.pending[0].url,'https://uakino.top/search/'+encodeURIComponent('Аватар')+'/');
+result(html(article(33170,'Аватар: Вогонь і Попіл',2025)+article()+article(456,'Аватар',2022)+article(777,'Аватар',2009,'1')));
+green();
+assert.deepEqual(test.opened,[['uakino://movie/25','{}']]);
+press();result(html(''));red();
+press();result(html(article()+article(123)));red();
+press();result('<html>Wrong format</html>');red();
+press();fail(0);red();
+press();fail(403);red();press();red();
+assert.deepEqual([test.opened.length,test.pending.length,test.menus.length],[1,0,0]);
+console.log('OK · no initial request, one per press, match, colors, ambiguous, blocked, malformed, network and no popups');
+test.press('hover:long');test.select('Сайт для пошуку');test.select('Ввести адресу');test.edit('https://bad.example.org/foo');
+assert.equal(test.store.ukv2_site,undefined);
+test.select('Ввести адресу');test.edit('https://mirror.example.org/');
+state('idle');
+press();assert.equal(test.pending[0].url.split('/')[2],'mirror.example.org');
+result(html(article()));green();
+test.press('hover:long');test.select('Сайт для пошуку');test.select('uakino.top');
+mount({...film,original_title:'Avatar'});press();result(html(''));
+assert.equal(test.pending[0].url,'https://uakino.top/search/Avatar/');
+result(html(article()));green();
+console.log('OK · manual source entry, rejected unsafe input, preset, persistence and second title');
+mount({id:77,name:'Венздей',media_type:'tv',first_air_date:'2022-01-01',seasons:[{season_number:2,air_date:'2025-08-06'}]});
+press();$('.ual-seasons button').attr('data-season',2);
+result(html(article(35,'Венздей',2022,1)));state('idle');
+assert.equal(test.opened.length,3);
+press();result(html(article(29213,'Венздей',2025,2)));green();
+assert.equal(test.opened.at(-1)[0],'uakino://movie/29213');
+$('.ual-seasons button').attr('data-season',1);state('idle');
+press();test.hooks.activity({type:'archive',activity:test.owner});
+result(html(article(35,'Венздей',2022,1)));state('idle');
+assert.equal(test.opened.length,4);
+mount(film);press();result('<title>Just a moment...</title>');red();
+mount(film);press();press();result(html(article()));state('idle');
+mount(film);
+press();
+const timeout=[...tasks.values()].find(t=>t.ms===12000);
+timeout.fn(); red();
+result(html(article())); red();
+assert.equal(test.opened.length,4);
+window.AndroidJS.openTorrentLink=()=>{throw Error('missing')};
+press();result(html(article()));red();
+assert.match(test.notes.at(-1),/передати номер/);
+
+console.log('OK · season switch/ID, archive, Cloudflare, cancel and independent launch errors');

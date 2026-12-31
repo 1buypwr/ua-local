@@ -11,17 +11,31 @@ const window = {
     Account: { Permit: { profile: {id: 4} } },
     Storage: { get: (k, d) => store.get(k) ?? d, set: (k, v) => store.set(k, v) }
   },
-  AndroidJS: { openBrowser: u => opened.push(u) },
+  AndroidJS: { openTorrentLink: (...args) => {opened.push(args); return true;} },
   $: () => {}, getComputedStyle: e => e.style
 };
 const env = { window, URL };
 vm.runInNewContext(code.replace("    L.Listener.follow('activity'",
-  "    w.test={launch,identity,exact,pageURL,searchURL,bindings,issue,second};\n    L.Listener.follow('activity'"), env);
+  "    w.test={site,hostname,launch,identity,exact,pageURL,searchURL,bindings,issue,second};\n    L.Listener.follow('activity'"), env);
 vm.runInNewContext(code, env);
 assert.deepEqual(hooks.map(([k])=>k), ['activity','full']);
 assert.equal(window.uaLocalLoaded, undefined);
 assert.equal(opened.length, 0);
-const { launch, identity, exact, pageURL, searchURL, bindings, issue, second } = window.test;
+const { site, hostname, launch, identity, exact, pageURL, searchURL, bindings, issue, second } = window.test;
+assert.equal(window.UAKinoV2.version,'2.2.0');
+assert.equal(site(),'uakino.top');
+assert.equal(hostname(' HTTPS://UAKINO.TOP/ua/ '),'uakino.top');
+assert.equal(hostname('mirror.example.org'),'mirror.example.org');
+for (const bad of ['https://user@some.org','http://uakino.top','my.domain:8080',
+  '127.0.0.1','localhost','host.local','domain.org/test','domain.org?q','a.b#frag','https://bad..domain'])
+  assert.equal(hostname(bad),'');
+assert.equal(searchURL('mirror.example.org','Title'),'');
+store.set('ukv2_site','mirror.example.org');
+assert.equal(searchURL(site(),'Title'),'https://mirror.example.org/search/Title/');
+assert.equal(pageURL('/filmy/42-test.html',site()),'https://mirror.example.org/filmy/42-test.html');
+store.delete('ukv2_site');
+assert.equal(pageURL('https://mirror.example.org/filmy/42-test.html'),'');
+assert.doesNotMatch(code,/openBrowser|window\.open|location\.href|browser_fallback_url/);
 const filmURL='https://uakino.best/filmy/genre-action/25-avatar.html';
 const tvURL='https://uakino.top/seriesss/detective_series/29213-venzdei-2-sezon.html';
 assert.equal(pageURL(filmURL+'?utm=example#fragment'),filmURL);
@@ -32,6 +46,7 @@ for (const url of [
   'https://uakino.best.evil.invalid/filmy/25-a.html','https://uakino.best@evil.invalid/filmy/25-a.html',
   'https://uakino.best/news/25-avatar.html','https://uakino.best/filmy/../25-avatar.html',
   'https://uakino.best/filmy/25-x%2ffake.html','https://uakino.best/filmy/25-x;.html',
+  'https://uakino.top/filmy/0-foo.html','https://uakino.top/filmy/2147483648-test.html',
   'http://uakino.top/filmy/25-x.html','//uakino.best/filmy/25-x.html'
 ]) {
   assert.equal(pageURL(url),'');
@@ -42,7 +57,13 @@ assert.equal(searchURL('uakino.best','..'),'');
 const search=searchURL('uakino.best',"Хто вбив Беккі?");
 assert.equal(search,'https://uakino.best/search/'+encodeURIComponent('Хто вбив Беккі?')+'/');
 launch(filmURL+'?x=private'); launch(tvURL); launch(search);
-assert.deepEqual(opened,[filmURL,tvURL,search]);
+assert.deepEqual(opened,[['uakino://movie/25','{}'],['uakino://movie/29213','{}']]);
+window.AndroidJS={};
+assert.ok(launch(filmURL));
+window.AndroidJS.openTorrentLink=()=>false;
+assert.ok(launch(filmURL));
+window.AndroidJS.openTorrentLink=()=>{throw Error('Missing activity')};
+assert.ok(launch(filmURL));
 assert.equal(issue(200,'<title>Just a moment...</title>').hold,true);
 assert.equal(issue(403).hold,true);
 assert.equal(issue(429).hold,true);

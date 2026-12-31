@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="app.ualocal.uakinolink" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+    <application android:label="UAKino Link" android:allowBackup="false">
+        <activity android:name=".LinkActivity" android:theme="@android:style/Theme.NoDisplay"
+            android:exported="true" android:excludeFromRecents="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/x-bittorrent" android:scheme="uakino" android:host="movie"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
