@@ -27,9 +27,18 @@ const document={body:{contains:e=>current===e},addEventListener(){},removeEventL
   createElement(tag){
     assert.equal(tag,'template');
     return {set innerHTML(html){
+      const title=html.match(/<h1>([^<]*)<\/h1>/);
+      if(title){
+        const year=html.match(/<time>(\d{4})<\/time>/)[1];
+        const links=[...html.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)];
+        const root={textContent:html,querySelector:q=>q==='h1'?{textContent:title[1]}:q.includes('find/year')?{textContent:year}:null,
+          querySelectorAll:q=>q==='a[href]'?links.map(([,url,textContent])=>({textContent,getAttribute:()=>url})):[]};
+        this.content={querySelector:q=>q==='#dle-content'?root:null};
+        return;
+      }
       const rows=[...html.matchAll(/<div class="movie-item short-item">(?:<div class="full-season">([^<]*)<\/div>)?<a class="movie-title" href="([^"]+)">([^<]*)<\/a><a href="[^"]+">(\d+)<\/a>/g)];
       const list=rows.map(([,season,href,textContent,year])=>({
-        textContent, getAttribute:()=>href, closest:()=>({querySelector:q=>{
+        textContent, getAttribute:()=>href, closest:()=>({querySelectorAll:()=>[],querySelector:q=>{
           if(q.includes('find/year'))return {textContent:year};
           if(q==='.full-season'&&season)return {textContent:season};
         }})
@@ -136,13 +145,43 @@ timeout.fn(); red();
 result(html(article())); red();
 assert.equal(test.opened.length,4);
 test.press('hover:long');
-assert.equal(test.menus.at(-1).title,'UAKino 2.2.1 · uakino.top');
+assert.equal(test.menus.at(-1).title,'UAKino 2.2.2 · uakino.top');
 test.select('Перевірити UAKino Link 1.1');
 assert.equal(test.opened.length,5);
 assert.deepEqual(test.opened.at(-1),['magnet-ualink://movie/25','{}']);
 assert.equal(test.pending.length,0);
 red(); // Testing the launcher must not change the previous search status.
 console.log('OK · launcher check uses ID 25, no search and no color change');
+// Model both stages of the live search without contacting the site.
+const movie2026={...film,title:'Одіссея (2026)',original_title:'The Odyssey',release_date:'2026-07-15',runtime:172};
+const films=html(article(35817,'Одіссея',2026)+article(33715,'Одіссея',2026)+article(5969,'Одіссея',1997));
+const details=(title,year,extra)=>html('<h1>'+title+'</h1><time>'+year+'</time>'+extra);
+mount(movie2026);press();
+assert.equal(decodeURIComponent(test.pending[0].url),'https://uakino.top/search/Одіссея/');
+result(films);state('searching');
+assert.match(test.pending[0].url,/35817-/);
+result(details('Одіссея',2026,'Тривалість: 1 год 26 хв'));
+assert.match(test.pending[0].url,/33715-/);
+result(details('Одіссея',2026,'Тривалість: 2 год 52 хв'));green();
+assert.deepEqual(test.opened.at(-1),['magnet-ualink://movie/33715','{}']);
+press();result(films);press();result(details('Одіссея',2026,'Тривалість: 1 год 26 хв'));state('idle');
+assert.equal(test.pending.length,0);
+mount({...movie2026,runtime:0});press();result(films);red();
+assert.equal(test.opened.length,6);
+const seriesCard={id:205,first_air_date:'2006-10-01',name:'Декстер',media_type:'tv',original_name:'Dexter'};
+const episodes=html(article(28735,'Декстер: Воскресіння',2025,1)+article(5620,'Декстер',2013,8).replace('avatar','dekster-8-sezon'));
+const seasonIndex=details('Декстер 8 сезон',2013,'<a href="/seriesss/detective_series/5613-dekster-1-sezon.html">1 сезон</a>');
+mount(seriesCard);press();result(episodes);assert.match(test.pending[0].url,/5620-/);
+result(seasonIndex);assert.match(test.pending[0].url,/5613-/);
+result(details('Декстер 1 сезон',2006,''));green();
+assert.deepEqual(test.opened.at(-1),['magnet-ualink://movie/5613','{}']);
+press();result(episodes);result(seasonIndex);$('.ual-seasons button').attr('data-season',8);
+result(details('Декстер 1 сезон',2006,''));state('idle');assert.equal(test.opened.length,7);
+press();result(episodes);green();
+assert.deepEqual(test.opened.at(-1),['magnet-ualink://movie/5620','{}']);
+assert.equal(test.pending.length,0);
+console.log('OK · same-year film check and season list, cancellation and exact Android IDs');
+mount(film);
 window.AndroidJS.openTorrentLink=()=>{throw Error('missing')};
 press();result(html(article()));red();
 assert.match(test.notes.at(-1),/передати номер/);
