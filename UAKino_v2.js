@@ -1,9 +1,9 @@
-/* UAKino v2.0.0 · Lampa / Siaivo · UA Local optional */
+/* UAKino v2.1.0 · Lampa / Siaivo · UA Local optional */
 (function (w, $) {
     'use strict';
     var L=w.Lampa, KEY='ukv2_site', active=null;
     if(!L||!L.Listener||!$||w.UAKinoV2)return;
-    w.UAKinoV2={version:'2.0.0'};
+    w.UAKinoV2={version:'2.1.0'};
     var cards=new WeakMap();
     var BEST = 'uakino.best', TOP = 'uakino.top';
     function site() {
@@ -37,28 +37,15 @@
         if ((domain!==BEST&&domain!==TOP) || !term || /^\.+$/.test(term) || /[\/\\]/.test(term)) return '';
         try {return 'https://'+domain+'/search/'+encodeURIComponent(term)+'/';} catch(_){return '';}
     }
-    // Both domains publish Android App Links for ua.kino. Lampa's openBrowser
-    // calls ACTION_VIEW with the URL verbatim; it does not parse intent: URLs.
+    // Explicit package intent; never fall back to a browser.
     function launch(url) {
         var page=pageURL(url);
-        if(!page&&!/^https:\/\/uakino\.(best|top)\/(?:search\/[\w.!'()*~%-]+\/)?$/.test(url))return;
-        url=page||url;
-        try {
-            if(w.AndroidJS && typeof w.AndroidJS.openBrowser==='function'){
-                w.AndroidJS.openBrowser(url);
-                return;
-            }
-            var a=document.createElement('a');
-            a.rel='noopener noreferrer';
-            if(/Android/i.test(w.navigator.userAgent)&&/Chrome\//.test(w.navigator.userAgent)){
-                a.href='intent://'+url.slice(8)+'#Intent;scheme=https;package=ua.kino;action=android.intent.action.VIEW;S.browser_fallback_url='+encodeURIComponent(url)+';end';
-            }else{
-                a.href=url;
-                a.target='_blank';
-            }
-            document.body.appendChild(a);
-            try{a.click();}finally{a.remove();}
-        }catch(_){note('Не вдалося відкрити UAKino. Перевірте підтримувані посилання в Android.');}
+        if(!page)return note('Потрібне посилання на конкретний фільм або сезон UAKino.');
+        if(!/Android/i.test(w.navigator.userAgent)&&!w.AndroidJS)
+            return note('Запуск UAKino доступний лише на Android.');
+        var intent='intent://'+page.slice(8)+'#Intent;scheme=https;action=android.intent.action.VIEW;package=ua.kino;end';
+        try { w.location.href=intent; }
+        catch(_){note('Не вдалося запустити UAKino. Перевірте встановлення застосунку.');}
     }
     function seasonHint(s){
         var value=clean(s).replace(/[-_]/g,' ');
@@ -117,8 +104,8 @@
     function issue(code,body,header) {
         var h=String(body||'').slice(0,200000);
         if (header==='challenge'||/cf-chl-|challenges\.cloudflare\.com\/.*challenge-platform|\/cdn-cgi\/challenge-platform\/.*orchestrate|<title[^>]*>\s*(?:Just a moment|Attention Required!.*Cloudflare)/i.test(h))
-            return {hold:true,title:'Cloudflare просить перевірку',text:'Пройдіть її вручну в браузері. Сеанс Lampa може бути окремим.'};
-        if (code===401||code===403) return {hold:true,title:'Доступ обмежено · HTTP '+code,text:'Сайт відхилив запит. Перегляд можливий у браузері, якщо сайт його дозволяє.'};
+            return {hold:true,title:'Cloudflare просить перевірку',text:'Автоматичний пошук зупинено.'};
+        if (code===401||code===403) return {hold:true,title:'Доступ обмежено · HTTP '+code,text:'Сайт відхилив запит.'};
         if (code===429) return {hold:true,title:'Забагато запитів · HTTP 429',text:'Повторні запити з цієї картки зупинено. Спробуйте пізніше.'};
         if (code===404) return {title:'Сторінку не знайдено · HTTP 404',text:'Перевірте адресу сторінки або назву.'};
         if (code===408) return {title:'Час очікування минув',text:'Перевірте з’єднання з інтернетом.'};
@@ -206,7 +193,7 @@
         state.button=button[0];state.bar=actions[0];
         actions.append(button);
         var unwatch=second(actions[0],button[0]);
-        var ctl=L.Controller,host=site(),held=Object.create(null),cache=Object.create(null);
+        var ctl=L.Controller,host=site(),held=Object.create(null),cache=Object.create(null),automatic=false;
         function live(){
             var page=L.Activity&&L.Activity.active&&L.Activity.active();
             return cards.get(owner)===state&&document.body.contains(button[0])&&(!page||!page.activity||page.activity===owner);
@@ -253,8 +240,8 @@
         function failure(err,url){
             var domain=url.split('/')[2];
             if(err.hold)held[domain]=err;
+            if(automatic)return note('UAKino · '+err.title);
             menu('UAKino · '+err.title,[
-                appRow(url,'Відкрити пошук у UAKino'),
                 row('Вставити посилання','На фільм або сезон',paste),
                 row('Параметри UAKino',host,main),
                 row('Назад',err.text,back)
@@ -327,7 +314,7 @@
         function byTitle(q,auto,card,prior){
             card=card||getCard();
             var url=searchURL(host,q);
-            if(!url){note('Введіть назву фільму або серіалу.');return main();}
+            if(!url){note('Введіть назву фільму або серіалу.');if(!auto)return main();return;}
             request(url,function(items){
                 if(prior){
                     var seen=Object.create(null);
@@ -340,20 +327,18 @@
                 if(now.key!==card.key||now.season!==card.season)return;
                 if(auto){
                     var found=items&&exact(items,now);
-                    if(found){
-                        if(w.AndroidJS&&typeof w.AndroidJS.openBrowser==='function')return launch(found.url);
-                        return confirmPage(found.url,found.title,main);
-                    }
+                    if(found)return launch(found.url);
                     var other=card.titles[1];
                     if(!prior&&items&&other&&norm(q)!==norm(other)&&(!items.length||card.year))
                         return byTitle(other,true,card,items);
+                    return note('UAKino: однозначного збігу не знайдено.');
                 }
                 function render(){
                     var options=[];
                     (items||[]).forEach(function(it){
                         options.push(row(it.title,it.description||host,function(){confirmPage(it.url,it.title,render);}));
                     });
-                    options.push(appRow(url,'Відкрити пошук у UAKino'),row('Інша назва',q,function(){custom(q);}),
+                    options.push(row('Інша назва',q,function(){custom(q);}),
                         row('Вставити посилання','На фільм або сезон',paste));
                     menu(items&&items.length?'UAKino · '+clean(q):items?'Збігів немає':'Невідомий формат пошуку',options,main);
                 }
@@ -361,9 +346,10 @@
             });
         }
         function quick(){
+            automatic=true;
             var c=getCard(),url=currentLink(c);
             if(url)return launch(url);
-            if(!c.titles.length)return main();
+            if(!c.titles.length)return note('UAKino: назва відсутня.');
             byTitle(c.titles[0],true,c);
         }
         function custom(q) {edit('Назва фільму або серіалу',q||'',byTitle,main);}
@@ -376,6 +362,7 @@
             }),main);
         }
         function main(){
+            automatic=false;
             var c=getCard(),q=c.titles[0]||'',original=c.titles[1],link=currentLink(c),options=[];
             if(link)options.push(appRow(link));
             if(bindings(c.key))options.push(row('Забути посилання',season(c.tv?String(c.season):''),function(){
@@ -390,8 +377,7 @@
                 options.push(row('Ввести іншу назву',host,function(){custom(q);}));
             }
             var url=searchURL(host,q);
-            if(url)options.push(appRow(url,'Відкрити пошук у UAKino'));
-            options.push(row('Сайт для пошуку',host,changeSite),appRow('https://'+host+'/','Відкрити головну UAKino'));
+            options.push(row('Сайт для пошуку',host,changeSite));
             menu('UAKino · '+host,options,back);
         }
         // Lampa may emit both a pointer event and hover:enter for one press.
