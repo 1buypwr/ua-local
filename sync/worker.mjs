@@ -1,3 +1,4 @@
+const workerRelease='1.7.5';
 const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type',
   'Access-Control-Allow-Methods':'POST,OPTIONS','Cache-Control':'no-store'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -21,6 +22,56 @@ async function backup(sql,env,owner,id,auto){
   ];
   if(auto)ops.push(sql('UPDATE sync_options SET last_backup=? WHERE owner=? AND EXISTS(SELECT 1 FROM snapshots WHERE owner=? AND created=?)',id,owner,owner,id));
   return (await env.DB.batch(ops))[0].meta.changes;
+}
+// The existing webhook accepts message updates only. A reply keyboard sends a
+// normal private message and needs no new webhook permissions or device API.
+const snapshotStats='SELECT created,COUNT(*) AS n,SUM(length(CAST(body AS BLOB))) AS bytes FROM snapshots WHERE owner=?';
+const cancelDelete='Скасувати видалення';
+const keyboard=labels=>({keyboard:labels.map(text=>[{text}]),resize_keyboard:true,one_time_keyboard:true});
+function snapshotTime(id){
+  return new Date(id).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',
+    hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+}
+function snapshotInfo(r){
+  const size=r.bytes<1024?r.bytes+' Б':(r.bytes/1024).toFixed(1)+' КіБ';
+  return snapshotTime(r.created)+' · '+size+' · записів '+r.n;
+}
+function deleteLabel(id){return '🗑 '+snapshotTime(id)+' · '+id;}
+async function snapshotMenu(cmd,owner,env,sql){
+  // Existing D1 installations can upgrade by replacing only the Worker.
+  await sql('CREATE TABLE IF NOT EXISTS snapshot_delete_requests (owner TEXT PRIMARY KEY, created INTEGER NOT NULL, code TEXT NOT NULL, expires INTEGER NOT NULL)').run();
+  const close=text=>({text,reply_markup:{remove_keyboard:true}});
+  if(cmd==='/backups'||cmd==='/cancel'||cmd===cancelDelete){
+    await sql('DELETE FROM snapshot_delete_requests WHERE owner=?',owner).run();
+    if(cmd!=='/backups')return close('Видалення скасовано. Перелік копій — /backups');
+    const {results}=await sql(snapshotStats+' GROUP BY created ORDER BY created DESC',owner).all();
+    if(!results.length)return close('Копій немає');
+    const list=results.map(r=>snapshotInfo(r)+'\n/restore '+r.created).join('\n\n');
+    return {text:'Резервні копії · час Києва\n\n'+list+'\n\nДля видалення натисніть 🗑 біля дати або надішліть /delete_backup ID. Потрібне підтвердження.',
+      reply_markup:keyboard(results.map(r=>deleteLabel(r.created)).concat(cancelDelete))};
+  }
+  const confirm=cmd.match(/^(?:✅ Видалити|\/confirm_delete) (\d{13}) ([a-f0-9]{12})$/);
+  if(confirm){
+    const id=Number(confirm[1]),code=confirm[2];
+    // Validate and consume the exact pending request in the same D1 batch.
+    const [deleted]=await env.DB.batch([
+      sql('DELETE FROM snapshots WHERE owner=? AND created=? AND EXISTS (SELECT 1 FROM snapshot_delete_requests WHERE owner=? AND created=? AND code=? AND expires>?)',
+        owner,id,owner,id,code,Date.now()),
+      sql('DELETE FROM snapshot_delete_requests WHERE owner=? AND created=? AND code=?',owner,id,code)
+    ]);
+    return close(deleted.meta.changes?'Копію '+id+' видалено. Поточні дані та інші копії збережено. /backups':
+      'Підтвердження недійсне, прострочене або копія вже відсутня. Виберіть копію знову через /backups');
+  }
+  const match=cmd.match(/(\d{13})$/),id=match&&Number(match[1]);
+  if(!id||cmd!=='/delete_backup '+id&&cmd!==deleteLabel(id))return close('Виберіть копію через /backups або надішліть /delete_backup ID');
+  const row=await sql(snapshotStats+' AND created=? GROUP BY created',owner,id).first();
+  if(!row)return close('Копію не знайдено. Оновіть список через /backups');
+  const code=random().slice(0,12),args=id+' '+code;
+  await sql('INSERT OR REPLACE INTO snapshot_delete_requests(owner,created,code,expires) VALUES(?,?,?,?)',
+    owner,id,code,Date.now()+120000).run();
+  return {text:'Видалити цю копію назавжди?\n'+snapshotInfo(row)+' · Київ\nID '+id+
+    '\nПоточні дані не зміняться. Підтвердіть протягом 2 хвилин кнопкою або командою\n/confirm_delete '+args+'\nСкасувати — /cancel',
+    reply_markup:keyboard(['✅ Видалити '+args,cancelDelete])};
 }
 const audioTags=['look','scheduled','continued','wath','book','like'];
 async function audioRules(sql,owner){
@@ -215,7 +266,9 @@ async function webhook(msg,env,sql){
   const owner=String(msg.chat.id);
   if(owner!==env.OWNER_ID)return;
   const cmd=(msg.text||'').trim();
+  let reply_markup;
   let text='Sync • /watchlist · /scan\n/status · /quiet 23 08 · /quiet off\n/ua 1080 · /ua off · /weekly on · /weekly off\n/source both · /source kb · /source tmdb — джерело\n/alerts_on · /alerts_off — нові серії\n/pair — код на 5 хвилин\n/devices — пристрої\n/revoke 1 — відключити пристрій №1\n/backup — створити копію\n/backups — перелік копій\n/restore ID — повернути збережені записи';
+  text+='\n/delete_backup ID — вибрати копію для видалення\n/cancel — скасувати видалення';
   if(/^\/watchlist( \d{1,5})?$/.test(cmd)||cmd==='/scan'){
     const rules=await audioRules(sql,owner),o=await prefs(sql,owner);
     if(cmd==='/scan'){
@@ -237,7 +290,7 @@ async function webhook(msg,env,sql){
   }else
   if(cmd==='/status'){
     const o=await prefs(sql,owner);
-    text='Sync 1.7.0 · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
+    text='Sync '+workerRelease+' · Київ · тиша '+o.quiet+' · UA '+(o.hd||'off')+' · тижнева копія '+(o.weekly?'on':'off')+
       '\nCron UTC: '+(o.last_run?new Date(o.last_run).toISOString():'ще не запускався')+
       '\nАвтокопія UTC: '+(o.last_backup?new Date(o.last_backup).toISOString():'немає');
     if(o.hd){
@@ -289,9 +342,9 @@ async function webhook(msg,env,sql){
     const id=Date.now();
     const n=await backup(sql,env,owner,id,false);
     text=n?'Копія '+id+' · записів '+n:'Немає активних записів';
-  }else if(cmd==='/backups'){
-    const {results}=await sql('SELECT created,COUNT(*) AS n FROM snapshots WHERE owner=? GROUP BY created ORDER BY created DESC',owner).all();
-    text=results.map(r=>new Date(r.created).toISOString()+' · '+r.n+' записів · /restore '+r.created).join('\n')||'Копій немає';
+  }else if(cmd==='/backups'||cmd==='/cancel'||cmd===cancelDelete||/^(?:\/(?:delete_backup|confirm_delete)\b|🗑 |✅ Видалити )/.test(cmd)){
+    if(String(msg.from?.id)!==owner||msg.forward_origin||msg.forward_date||msg.via_bot||msg.sender_chat)return;
+    ({text,reply_markup}=await snapshotMenu(cmd,owner,env,sql));
   }else if(/^\/restore \d{13}$/.test(cmd)){
     const stamp=Date.now();
     const restored=await sql("INSERT OR REPLACE INTO records(owner,k,stamp,body) SELECT owner,k,?,json_set(body,'$.updated',?) FROM snapshots WHERE owner=? AND created=?",stamp,stamp,owner,Number(cmd.split(' ')[1])).run();
@@ -305,7 +358,7 @@ async function webhook(msg,env,sql){
     text=result.meta.changes?'Пристрій відключено':'Номер не знайдено';
   }
   const r=await fetch('https://api.telegram.org/bot'+env.BOT_TOKEN+'/sendMessage',{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:owner,text})});
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:owner,text,reply_markup})});
   if(!r.ok)throw Error();
 }
 function valid(r){
@@ -464,7 +517,7 @@ export default {
   try{
     if(req.method==='OPTIONS')return new Response(null,{headers});
     const path=new URL(req.url).pathname;
-    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease:'1.7.0',episodeMaps:true,audioRules:true,hikka:true});
+    if(path==='/health')return reply({service:'Sync',version:'1.1',release:'1.4',workerRelease,episodeMaps:true,audioRules:true,hikka:true});
     if(req.method!=='POST')return reply({},405);
     const sql=(q,...args)=>env.DB.prepare(q).bind(...args);
     if(path==='/telegram'){

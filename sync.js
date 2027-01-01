@@ -1,4 +1,4 @@
-// Sync 1.7.4 — Lampa / Siaivo
+// Sync 1.7.5 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -1608,7 +1608,7 @@
     rememberPlan(data,false);
     if(panel&&panel.refreshLayout)panel.refreshLayout();
   }
-  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.4',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
+  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.5',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
     if(playerProfile!==profile()||!playing||!dirty||playing.stop_recording||playing.waiting_for_user)return;
@@ -2143,7 +2143,7 @@
     var enabled;
     try{enabled=(await localBackup(key)).enabled;check();}
     catch(e){return failure(e);}
-    choose('Налаштування Lampa та плагінів · Sync 1.7.4',[
+    choose('Налаштування Lampa та плагінів · Sync 1.7.5',[
       opt('Зберегти на пристрої',function(){back();return saveLocalPreferences(key,'now');}),
       opt('Відновити з пристрою',async function(){
         var state=await localBackup(key);
@@ -2246,8 +2246,8 @@
   param('order','Передати порядок з цього пристрою','button',publishOrder,
     'Опублікувати поточний порядок локальних списків Lampa як нову зміну.');
   param('categories','Мої категорії','button',categories);
-  param('backup','Резервні копії','button',function(){note('У Telegram · /backup · /backups · /restore ID');},
-    'Спочатку синхронізуйте пристрій. Копіями керує власник через Telegram.');
+  param('backup','Резервні копії Telegram','button',function(){note('У Telegram надішліть /backups, виберіть дату та підтвердьте видалення');},
+    'Створити — /backup · Відновити — /restore ID · Видалити одну копію — /backups у приватному чаті з ботом. Потрібен Worker 1.7.5 або новіший.');
   param('logout','Відключити пристрій','button',async function(){
     var k=profile(),d=read(k);if(!d)return note('не підключено');
     try{await api(d,'logout',{});}catch(e){note('перевірте /devices і відкличте №'+d.id+' через /revoke');}

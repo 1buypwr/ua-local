@@ -24,16 +24,22 @@ try{
   const DB=await mf.getD1Database('DB');
   await DB.exec(readFileSync('schema.sql','utf8').trim());
   const env={DB,OWNER_ID:'100',WEBHOOK_SECRET:'secret',BOT_TOKEN:'mock'};
-  let message;
-  global.fetch=async (url,opts)=>{assert(url.endsWith('/sendMessage'));message=JSON.parse(opts.body).text;return Response.json({ok:true});};
+  let message,markup;
+  global.fetch=async (url,opts)=>{
+    assert(url.endsWith('/sendMessage'));
+    ({text:message,reply_markup:markup}=JSON.parse(opts.body));
+    return Response.json({ok:true});
+  };
   const post=(route,body,headers={})=>worker.fetch(new Request('https://sync.test/'+route,
     {method:'POST',headers,body:JSON.stringify(body)}),env);
-  async function tg(text,id=100){
-    message='';
-    const r=await post('telegram',{message:{chat:{id,type:'private'},text}},{'X-Telegram-Bot-Api-Secret-Token':'secret'});
+  async function tg(text,id=100,extra={}){
+    message='';markup=undefined;
+    const r=await post('telegram',{message:{chat:{id,type:'private'},from:{id},text,...extra}},{'X-Telegram-Bot-Api-Secret-Token':'secret'});
     assert.equal(r.status,200);return message;
   }
   assert.equal((await post('telegram',{})).status,403);
+  assert.equal((await (await post('health',{})).json()).workerRelease,'1.7.5');
+  assert.equal(await tg('/backups'),'Копій немає');
   assert.equal(await tg('/pair',99),'');
   async function device(){
     const code=(await tg('/pair')).match(/\d{12}/)[0],store={},actions={},events={},times={},marks=[];
@@ -129,6 +135,55 @@ try{
   assert((await tg('/restore '+copy)).includes('Відновлено'));
   await b.refresh();
   assert.deepEqual(b.full.book,[12,55]);assert.deepEqual(b.full.like,[12]);
+  // The old schema has no pending-delete table. Upgrade in place, without
+  // modifying live records, another owner's snapshot or the pairing code.
+  const other=(await tg('/backup')).match(/\d{13}/)[0];
+  assert.notEqual(other,copy);
+  await DB.prepare("INSERT INTO snapshots VALUES ('101',?,'test','{}')").bind(+other).run();
+  const rows=async()=> (await DB.prepare('SELECT * FROM snapshots ORDER BY owner,created,k').all()).results;
+  const active=async()=> (await DB.prepare('SELECT * FROM records ORDER BY seq').all()).results;
+  const beforeDelete=await rows(),live=await active();
+  const pairing=(await tg('/pair')).match(/\d{12}/)[0];
+  assert.match(await tg('/backups'),/час Києва.*(?:КіБ| Б) · записів/s);
+  const button=markup.keyboard.find(([x])=>x.text.endsWith(other))[0].text;
+  assert.match(await tg(button),/2 хвилин/);
+  const cancelled=markup.keyboard[0][0].text;
+  assert.match(await tg(markup.keyboard[1][0].text),/скасовано/);
+  assert.match(await tg(cancelled),/недійсне/);
+  const picked=await tg('/delete_backup '+other);
+  const typed=picked.match(/\/confirm_delete \d{13} [a-f0-9]{12}/)[0];
+  await tg('/backups');
+  assert.match(await tg(typed),/недійсне/);
+  await tg(button);
+  assert.match(await tg('/cancel'),/скасовано/);
+  assert.match(await tg('/delete_backup '+other),/2 хвилин/);
+  const expired=markup.keyboard[0][0].text;
+  await DB.exec("UPDATE snapshot_delete_requests SET expires=0 WHERE owner='100'");
+  assert.match(await tg(expired),/прострочене/);
+  assert.match(await tg('/delete_backup 1111111111111'),/не знайдено/);
+  await tg('/delete_backup '+copy);
+  const superseded=markup.keyboard[0][0].text;
+  await tg(button);
+  const confirmed=markup.keyboard[0][0].text;
+  assert.match(await tg(superseded),/недійсне/);
+  assert.match(await tg(confirmed.replace(other,copy)),/недійсне/);
+  assert.equal(await tg(confirmed,101),'');
+  for(const extra of [{from:{id:101}},{from:{id:100,is_bot:true}},{forward_origin:{}},{chat:{type:'group',id:100}}]){
+    assert.equal(await tg(confirmed,100,extra),'');
+  }
+  assert.deepEqual(await rows(),beforeDelete);
+  assert.match(await tg(confirmed),/видалено/);
+  assert.equal(markup.remove_keyboard,true);
+  assert.match(await tg(confirmed),/недійсне/);
+  assert.deepEqual(await rows(),beforeDelete.filter(r=>r.owner!=='100'||r.created!==+other));
+  assert.deepEqual(await active(),live);
+  assert.match(await tg('/restore '+other),/не знайдено/);
+  assert((await tg('/backups')).includes(copy));
+  const typedTarget=(await tg('/backup')).match(/\d{13}/)[0];
+  const prompt=await tg('/delete_backup '+typedTarget);
+  assert.match(await tg(prompt.match(/\/confirm_delete \d{13} [a-f0-9]{12}/)[0]),/видалено/);
+  assert.equal((await post('pair',{code:pairing})).status,200);
+  console.log('OK Telegram snapshot deletion: owner, ID, cancellation, expiry, replay and isolation');
   assert((await tg('/source tmdb')).includes('TMDB_TOKEN'));
   env.TMDB_TOKEN='fake';
   assert((await tg('/source both')).includes('Кінобаза + TMDB'));
@@ -222,7 +277,7 @@ try{
   await call(b,[{...stat,key:'s:aaaa1234aaaa1234:20261221',seconds:40}]);
   const stats=await (await call(b,[])).json();
   assert.equal(stats.items.reduce((total,r)=>total+(r.seconds||0),0),200);
-  assert((await tg('/status')).includes('1.7.0'));
+  assert((await tg('/status')).includes('1.7.5'));
   await b.refresh();assert(!b.state().error,b.state().error);
   const hua=q=>post('hikka',q,{Authorization:'Bearer '+a.state().token});
   assert.equal((await post('hikka',{action:'me'})).status,401);
