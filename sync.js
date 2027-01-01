@@ -1,4 +1,4 @@
-// Sync 1.7.3 — Lampa / Siaivo
+// Sync 1.7.4 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -1608,7 +1608,7 @@
     rememberPlan(data,false);
     if(panel&&panel.refreshLayout)panel.refreshLayout();
   }
-  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.3',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
+  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.4',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
     if(playerProfile!==profile()||!playing||!dirty||playing.stop_recording||playing.waiting_for_user)return;
@@ -1850,16 +1850,97 @@
   function preferenceSummary(copy){
     return Object.keys(copy.data).length+' налаштувань · плагінів '+copy.plugins.length;
   }
-  function saveLocalPreferences(key,auto){
-    var copy=capturePreferences(),path=key+':settings',last=localStorage.getItem(path);
-    if(auto&&last){
-      var old=JSON.parse(last);
-      copy.created=old.created;
-      if(JSON.stringify(copy)===last)return;
-      copy.created=Date.now();
+  // Keep the snapshot and its auto-save switch together. A full localStorage
+  // must not prevent either action. Wait for the transaction, not just put().
+  function indexedBackup(path,copy){
+    return new Promise(function(resolve,reject){
+      var open=window.indexedDB.open('lampa-sync-settings',1),expired=false;
+      var timeout=setTimeout(unavailable,5000);
+      function unavailable(){
+        expired=true;
+        clearTimeout(timeout);
+        reject(Error('IndexedDB недоступна'));
+      }
+      open.onblocked=open.onerror=unavailable;
+      open.onupgradeneeded=function(){
+        if(expired)open.transaction.abort();
+        else open.result.createObjectStore('profiles');
+      };
+      open.onsuccess=function(){
+        clearTimeout(timeout);
+        var db=open.result;
+        if(expired){db.close();return;}
+        try{
+          var tx=db.transaction('profiles',copy?'readwrite':'readonly'),store=tx.objectStore('profiles');
+          var request=copy?store.put(copy,path):store.get(path);
+          tx.oncomplete=function(){resolve(request.result);};
+          tx.onabort=function(){reject(tx.error||Error('транзакцію скасовано'));};
+        }catch(e){reject(e);}
+        finally{db.close();}
+      };
+    });
+  }
+  async function localBackup(key){
+    var path=key+':settings',copy,legacy,dbError,invalid;
+    try{if(window.indexedDB)copy=await indexedBackup(path);}
+    catch(e){dbError=e;}
+    // 1.7.3 wrote JSON directly. A TV can also temporarily lose access to
+    // IndexedDB, so prefer the most recent successful write across both stores.
+    try{legacy=JSON.parse(localStorage.getItem(path)||'null');}
+    catch(e){invalid=true;}
+    function stamp(item){
+      var time=item&&(item.savedAt||item.created);
+      return Number.isSafeInteger(time)&&time>0?time:0;
     }
-    try{save(path,copy);}catch(e){throw Error('замало місця для локальної копії');}
-    if(!auto)note('збережено на пристрої · '+preferenceSummary(copy));
+    if(stamp(legacy)>stamp(copy))copy=legacy;
+    var enabled=copy&&typeof copy.auto==='boolean'?copy.auto:localStorage.getItem(path+':auto')==='1';
+    return {copy:copy,enabled:enabled,stamp:stamp(copy),dbError:dbError,invalid:invalid||legacy&&!stamp(legacy)};
+  }
+  function storageFull(e){
+    return e&&(e.name==='QuotaExceededError'||e.name==='NS_ERROR_DOM_QUOTA_REACHED'||e.code===22||e.code===1014);
+  }
+  async function storeBackup(path,copy,dbError){
+    if(!dbError){
+      try{
+        if(window.indexedDB){
+          await indexedBackup(path,copy);
+          return 'IndexedDB';
+        }
+      }catch(e){dbError=e;}
+    }
+    var raw=JSON.stringify(copy);
+    try{
+      localStorage.setItem(path,raw);
+      return 'localStorage';
+    }catch(e){
+      if(!storageFull(dbError)&&!storageFull(e))throw Error('пристрій не дозволив запис локальної копії');
+      var bytes=typeof TextEncoder==='undefined'?0:new TextEncoder().encode(raw).length;
+      var size=bytes?' ('+Math.ceil(bytes/1024)+' КіБ)':'';
+      throw Error('немає місця для локальної копії'+size+' · попередні дані не змінено');
+    }
+  }
+  var savingLocal=false,autoFailure='';
+  async function saveLocalPreferences(key,action){
+    if(savingLocal||restoring){
+      if(action==='timer')return;
+      throw Error('зачекайте завершення роботи з копією');
+    }
+    savingLocal=true;
+    try{
+      var state=await localBackup(key),old=state.copy,path=key+':settings';
+      if(action==='timer'&&(!state.enabled||playing||profile()!==key))return;
+      if(profile()!==key)throw Error('профіль змінено');
+      var copy=action==='disable'?old:capturePreferences();
+      if(!copy){localStorage.removeItem(path+':auto');note('локальну автокопію вимкнено');return;}
+      if(action==='timer'&&old&&JSON.stringify(old.data)===JSON.stringify(copy.data)&&
+         JSON.stringify(old.plugins)===JSON.stringify(copy.plugins))return;
+      copy.auto=action==='enable'||action!=='disable'&&state.enabled;
+      copy.savedAt=Math.max(Date.now(),state.stamp+1);
+      var location=await storeBackup(path,copy,state.dbError);
+      autoFailure='';
+      if(action==='now')note('збережено на пристрої · '+location+' · '+preferenceSummary(copy));
+      if(action==='enable'||action==='disable')note('локальну автокопію '+(copy.auto?'увімкнено':'вимкнено'));
+    }finally{savingLocal=false;}
   }
   function mergedPlugins(previous,plugins){
     var list=pluginList(previous);
@@ -1884,7 +1965,7 @@
     }
   }
   async function restorePreferences(copy,withPlugins,check){
-    if(busy||restoring||playing)throw Error('дочекайтеся завершення обміну та закрийте плеєр');
+    if(busy||restoring||savingLocal||playing)throw Error('дочекайтеся завершення обміну та закрийте плеєр');
     checkPreferences(copy);
     var undo=[],keys=Object.keys(copy.data),known=S.keys?new Set(S.keys()):null;
     if(withPlugins&&copy.plugins.length)keys.push('plugins');
@@ -1990,8 +2071,8 @@
     }
     return unpackPreferences(parts,password);
   }
-  function preferenceMenu(){
-    var key=profile(),prev=L.Controller.enabled().name,path=key+':settings',auto=path+':auto',device=read(key);
+  async function preferenceMenu(){
+    var key=profile(),prev=L.Controller.enabled().name,device=read(key);
     function back(){L.Controller.toggle(prev);}
     function check(){
       if(key!==profile())throw Error('профіль змінено');
@@ -2004,8 +2085,8 @@
     function failure(e){back();note(e.message||'помилка копіювання');}
     function opt(title,run){return {title:title,run:run};}
     function choose(title,items){
-      L.Select.show({title:title,items:items,onBack:back,onSelect:function(item){
-        try{check();return item.run();}catch(e){failure(e);}
+      L.Select.show({title:title,items:items,onBack:back,onSelect:async function(item){
+        try{check();return await item.run();}catch(e){failure(e);}
       }});
     }
     function confirm(copy,guard){
@@ -2059,19 +2140,19 @@
         })
       ]);
     }
-    var enabled=localStorage.getItem(auto)==='1';
-    choose('Налаштування Lampa та плагінів · Sync 1.7.3',[
-      opt('Зберегти на пристрої',function(){back();saveLocalPreferences(key,false);}),
-      opt('Відновити з пристрою',function(){
-        var copy=localStorage.getItem(path);
-        if(!copy)throw Error('локальної копії ще немає');
-        confirm(JSON.parse(copy),check);
+    var enabled;
+    try{enabled=(await localBackup(key)).enabled;check();}
+    catch(e){return failure(e);}
+    choose('Налаштування Lampa та плагінів · Sync 1.7.4',[
+      opt('Зберегти на пристрої',function(){back();return saveLocalPreferences(key,'now');}),
+      opt('Відновити з пристрою',async function(){
+        var state=await localBackup(key);
+        if(!state.copy)throw Error(state.invalid?'пошкоджена локальна копія':state.dbError?'IndexedDB недоступна · повторіть спробу':'локальної копії ще немає');
+        confirm(state.copy,check);
       }),
       opt((enabled?'Вимкнути':'Увімкнути')+' автокопію на пристрої кожні 5 хв',function(){
         back();
-        if(!enabled)saveLocalPreferences(key,true);
-        localStorage.setItem(auto,enabled?'0':'1');
-        note('локальну автокопію '+(enabled?'вимкнено':'увімкнено'));
+        return saveLocalPreferences(key,enabled?'disable':'enable');
       }),
       opt('Зберегти в хмарі Sync',function(){cloud(true);}),
       opt('Відновити з хмари Sync',function(){return cloud(false);})
@@ -2174,11 +2255,10 @@
   });
   setInterval(function(){
     var key=profile();
-    if(!playing&&!restoring&&localStorage.getItem(key+':settings:auto')==='1'){
-      try{saveLocalPreferences(key,true);}
-      catch(e){localStorage.removeItem(key+':settings:auto');note('автокопію вимкнено · '+e.message);}
-    }
     if(!playing&&setting('background')&&read(profile()))sync(false);
+    if(!playing&&!restoring)return saveLocalPreferences(key,'timer').catch(function(e){
+      if(autoFailure!==key){autoFailure=key;note('автокопія не збережена · '+e.message);}
+    });
   },300000);
   param('background','Отримувати зміни кожні 5 хвилин','trigger',null,'Поки програвач закритий');
   param('startup_series','Перевіряти нові серії при запуску','trigger',null,'Переглянуто → Дивлюся після виходу нової серії. Потрібен автостатус серіалів.');
