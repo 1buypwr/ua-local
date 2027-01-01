@@ -1,4 +1,4 @@
-// Sync 1.7.2 — Lampa / Siaivo
+// Sync 1.7.3 — Lampa / Siaivo
 (function(L){
   'use strict';
   if(window.lampaD1Sync)return;
@@ -178,7 +178,7 @@
   }
   async function sync(manual,restore){
     var k=profile(),d=read(k);
-    if(!d||busy){if(manual)note(busy?'обмін триває':'спочатку підключіть Telegram');return;}
+    if(!d||busy||restoring){if(manual)note(busy||restoring?'обмін триває':'спочатку підключіть Telegram');return;}
     busy=true;
     try{
       if(!d.v11||d.episodeMaps==null||!d.cloud14||!d.audioRules||manual||Object.keys(d.pending).length){
@@ -216,7 +216,9 @@
         applying=true;
         try{
           var merged={};
-          page.items.concat(page.winners||[]).forEach(function(r){merged[r.key]=r;});
+          page.items.concat(page.winners||[]).forEach(function(r){
+            if(!preferenceRecord(r.key))merged[r.key]=r;
+          });
           Object.keys(merged).forEach(function(key){apply(merged[key],d);});
           if(Object.keys(merged).some(function(key){return key.indexOf('f:')===0;}))order(d);
         }finally{applying=false;}
@@ -1606,7 +1608,7 @@
     rememberPlan(data,false);
     if(panel&&panel.refreshLayout)panel.refreshLayout();
   }
-  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.2',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
+  window.SyncEpisodes={registerLayout:registerLayout,version:'1.7.3',timeline:playerTimeline,releaseCard:releaseCard,displaySeason:displaySeason};
   if(L.Listener&&L.Listener.follow)L.Listener.follow('full',attach);
   function flush(){
     if(playerProfile!==profile()||!playing||!dirty||playing.stop_recording||playing.waiting_for_user)return;
@@ -1755,6 +1757,328 @@
   });
   param('now','Синхронізувати зараз','button',function(){return sync(true);});
   param('restore','Повторно отримати дані','button',function(){return sync(true,true);});
+  // Keep backups separate from device credentials, playback and the ordinary sync cursor.
+  var prefGroup='53796e6350726566',prefPart='u:'+prefGroup+':settings.',restoring=false,transferring=false;
+  function preferenceRecord(key){return key==='g:'+prefGroup||key.indexOf(prefPart)===0;}
+  function protectedName(key){
+    return !key||key in Object.prototype||key==='prototype'||
+      /password|passwd|secret|token|authoriz|credential|cookie|session|api[._-]?key|private[._-]?key|parental|pincode|passphrase|account|device[._-]?id/i.test(key)||
+      /(^|[.:\s_-])(auth|bearer|login|email|pin|pass|pwd|key|sid|jwt|oauth|uuid|mac|profile|profiles|user|users|credentials?)([.:\s_-]|$)/i.test(key);
+  }
+  function preferenceName(key){
+    if(key==='cache_images'||key==='history_limit'||key==='sync_history')return true;
+    return typeof key==='string'&&key.length<=240&&!protectedName(key)&&!/[<>\x00-\x1f]/.test(key)&&
+      !/^(sync_d1|sync_server|sync_ua_audio|sync_stats_cloud|plugins$|plugins_blacklist|app\.js|testsize|device_name|setting_member|cub_domain|adult_content|favorite(?:$|_)|timeline|timecode|ua_local_time_|kbua_title_refs|ua_verified_seasons|online_view|torrents_view|user_clarifys|storage_worker|cloud_|player_nw_path)/i.test(key)&&
+      !/(^|[.:\s_-])(cache|logs?|temp|history|recent|queue|progress|watchtime|searches|blacklist|runtime|statistics|debug)([.:\s_-]|$)|\.js$/i.test(key);
+  }
+  function privateText(value){
+    return /(?:\/\/[^/\s]*@|[?&](?:\w*(?:token|secret|pass|key|auth|sign|session)\w*|email|login|sid|user|pin)=|bearer\s+|^eyJ[\w-]+\.[\w-]+\.|^[^:/@\s]+@[^/@\s]+\.[^/@\s]+$|\{storage_|^\s*(?:javascript:|data:|<script))/i.test(value);
+  }
+  // Preserve raw strings (including leading zeroes). Redact mixed configuration objects
+  // recursively and keep the receiving device's private fields on a restore.
+  function cleanPreference(raw,previous){
+    function clean(value,old,depth){
+      if(depth>20)return;
+      if(typeof value==='string')return privateText(value)?undefined:value;
+      if(!value||typeof value!=='object')return value;
+      if(Array.isArray(value)){
+        var list=[];
+        for(var i=0;i<value.length;i++){
+          var child=clean(value[i],null,depth+1);
+          if(child===undefined||JSON.stringify(child)!==JSON.stringify(value[i]))return;
+          list.push(child);
+        }
+        return list;
+      }
+      var result=Object.create(null);
+      if(old&&typeof old==='object'&&!Array.isArray(old))Object.keys(old).forEach(function(k){
+        if(!(k in Object.prototype)&&k!=='prototype')result[k]=old[k];
+      });
+      Object.keys(value).forEach(function(k){
+        if(protectedName(k))return;
+        var item=clean(value[k],result[k],depth+1);
+        if(item!==undefined)result[k]=item;
+      });
+      return result;
+    }
+    if(typeof raw!=='string')return;
+    if(!/^\s*[\[{]/.test(raw))return privateText(raw)?undefined:raw;
+    var value,old;
+    try{value=JSON.parse(raw);}catch(e){return;}
+    if(previous)try{old=JSON.parse(previous);}catch(ignore){}
+    var filtered=clean(value,old,0);
+    if(filtered===undefined)return;
+    var json=JSON.stringify(filtered);
+    return json===JSON.stringify(value)?raw:json;
+  }
+  function rawSetting(key,known){
+    var value=localStorage.getItem(key);
+    if(value!=null)return value;
+    if(known&&known.has(key)&&S.value)return S.value(key);
+    return null;
+  }
+  function pluginList(raw){
+    var list=raw?JSON.parse(raw):[];
+    if(!Array.isArray(list))throw Error('не вдалося прочитати список плагінів');
+    return list.map(function(p){return typeof p==='string'?{url:p,status:1}:p;});
+  }
+  function portablePlugin(p){
+    if(!p||typeof p.url!=='string'||p.url.length>2048||privateText(p.url)||
+       !/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s<>"'{}\\]*)?$/i.test(p.url))return;
+    var entry={url:p.url,status:/^(1|true)$/.test(String(p.status))?1:0};
+    if(typeof p.name==='string'&&!/[<>]/.test(p.name)&&!privateText(p.name))entry.name=p.name.slice(0,120);
+    return entry;
+  }
+  function capturePreferences(){
+    var data=Object.create(null),known=new Set(S.keys?S.keys():Object.keys(localStorage));
+    Array.from(known).sort().forEach(function(key){
+      if(!preferenceName(key))return;
+      var value=cleanPreference(rawSetting(key,known));
+      if(value!==undefined)data[key]=value;
+    });
+    var plugins=pluginList(rawSetting('plugins',known)).map(portablePlugin).filter(Boolean);
+    if(!Object.keys(data).length&&!plugins.length)throw Error('немає налаштувань для копії');
+    return {v:1,created:Date.now(),data:data,plugins:plugins};
+  }
+  function checkPreferences(copy){
+    if(!copy||copy.v!==1||!Number.isSafeInteger(copy.created)||!copy.data||typeof copy.data!=='object'||
+       Array.isArray(copy.data)||!Array.isArray(copy.plugins)||copy.plugins.some(function(p){return !portablePlugin(p);})||
+       Object.keys(copy.data).some(function(k){
+         return !preferenceName(k)||typeof copy.data[k]!=='string'||cleanPreference(copy.data[k])!==copy.data[k];
+       }))throw Error('некоректна копія налаштувань');
+  }
+  function preferenceSummary(copy){
+    return Object.keys(copy.data).length+' налаштувань · плагінів '+copy.plugins.length;
+  }
+  function saveLocalPreferences(key,auto){
+    var copy=capturePreferences(),path=key+':settings',last=localStorage.getItem(path);
+    if(auto&&last){
+      var old=JSON.parse(last);
+      copy.created=old.created;
+      if(JSON.stringify(copy)===last)return;
+      copy.created=Date.now();
+    }
+    try{save(path,copy);}catch(e){throw Error('замало місця для локальної копії');}
+    if(!auto)note('збережено на пристрої · '+preferenceSummary(copy));
+  }
+  function mergedPlugins(previous,plugins){
+    var list=pluginList(previous);
+    plugins.forEach(function(p){
+      var entry=portablePlugin(p),syncUrl=/\/sync\.js(?:[?#]|$)/i;
+      if(syncUrl.test(entry.url)&&list.some(function(x){return x&&syncUrl.test(x.url);}))return;
+      var found=list.find(function(x){return x&&x.url===entry.url;});
+      if(found)found.status=entry.status;
+      else list.push(entry);
+    });
+    return JSON.stringify(list);
+  }
+  async function writePreference(key,value){
+    if(value===null){
+      if(S.erase)S.erase(key);
+      else localStorage.removeItem(key);
+    }else if(S.restore){
+      if(!await S.restore(key,value))throw Error('запис не вдався');
+    }else{
+      localStorage.setItem(key,value);
+      if(S.set)S.set(key,value,true);
+    }
+  }
+  async function restorePreferences(copy,withPlugins,check){
+    if(busy||restoring||playing)throw Error('дочекайтеся завершення обміну та закрийте плеєр');
+    checkPreferences(copy);
+    var undo=[],keys=Object.keys(copy.data),known=S.keys?new Set(S.keys()):null;
+    if(withPlugins&&copy.plugins.length)keys.push('plugins');
+    restoring=true;
+    try{
+      for(var i=0;i<keys.length;i++){
+        check();
+        var key=keys[i],before=rawSetting(key,known);
+        // Never replace a local credential or a protected array with a plain value.
+        if(key!=='plugins'&&before!==null){
+          var filtered=cleanPreference(before);
+          if(filtered===undefined||filtered!==before&&!/^\s*\{/.test(copy.data[key]))continue;
+        }
+        var next=key==='plugins'?mergedPlugins(before,copy.plugins):cleanPreference(copy.data[key],before);
+        if(next===before)continue;
+        undo.push([key,before]);
+        await writePreference(key,next);
+      }
+      check();
+      note('відновлено · змінено '+undo.length+' записів. Перезапустіть Lampa');
+    }catch(e){
+      var failed=false;
+      while(undo.length){
+        var pair=undo.pop();
+        try{await writePreference(pair[0],pair[1]);}catch(ignore){failed=true;}
+      }
+      throw Error(failed?'частину налаштувань не вдалося повернути':'відновлення скасовано · перевірте профіль і вільне місце');
+    }finally{restoring=false;}
+  }
+  // One private user collection per Worker owner. Its manifest and all numbered
+  // entries fit in a single D1 batch (30 records, each below 6000 characters).
+  function preferenceCrypto(){
+    if(!window.crypto||!window.crypto.subtle||typeof TextEncoder==='undefined'||typeof TextDecoder==='undefined')
+      throw Error('для хмари потрібен Web Crypto. Відкрийте Lampa через HTTPS або збережіть копію на пристрої');
+    return window.crypto;
+  }
+  async function preferenceKey(password,salt,usage){
+    var subtle=preferenceCrypto().subtle;
+    var base=await subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+    return subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:600000,hash:'SHA-256'},base,
+      {name:'AES-GCM',length:256},false,[usage]);
+  }
+  async function packPreferences(copy,password){
+    var crypto=preferenceCrypto(),salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+    var plain=new TextEncoder().encode(JSON.stringify(copy));
+    if(plain.length+44>29*4200)throw Error('копія завелика для хмари · збережіть на пристрої');
+    var key=await preferenceKey(password,salt,'encrypt');
+    var cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,plain);
+    var bytes=new Uint8Array(28+cipher.byteLength),parts=[];
+    bytes.set(salt);bytes.set(iv,16);bytes.set(new Uint8Array(cipher),28);
+    for(var i=0;i<bytes.length;i+=4200)parts.push(btoa(String.fromCharCode.apply(null,bytes.subarray(i,i+4200))));
+    return parts;
+  }
+  async function unpackPreferences(parts,password){
+    var crypto=preferenceCrypto(),plain;
+    try{
+      var binary=atob(parts.join('')),bytes=new Uint8Array(binary.length);
+      for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      var key=await preferenceKey(password,bytes.subarray(0,16),'decrypt');
+      plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(16,28)},key,bytes.subarray(28));
+    }catch(e){throw Error('невірний пароль або пошкоджена копія');}
+    var copy=JSON.parse(new TextDecoder().decode(plain));
+    checkPreferences(copy);
+    return copy;
+  }
+  async function uploadPreferences(device,copy,password,check){
+    var parts=await packPreferences(copy,password),stamp=Date.now();
+    var rows=[{key:'g:'+prefGroup,name:'Налаштування Lampa · Sync',updated:stamp,format:'sync-preferences-1',parts:parts.length}];
+    parts.forEach(function(part,i){
+      rows.push({key:prefPart+i,updated:stamp,card:{id:'settings.'+i,title:'Sync · частина '+(i+1)},payload:part});
+    });
+    check();
+    var result=await api(device,'sync',{version:'1.1',cursor:device.cursor||0,items:rows});
+    check();
+    if(!result.winners||!rows.every(function(r){
+      return result.winners.some(function(w){
+        return w.key===r.key&&w.updated===stamp&&w.payload===r.payload&&w.parts===r.parts&&w.format===r.format;
+      });
+    }))throw Error('запис не підтверджено · перевірте годинник пристрою та повторіть');
+    note('зашифровано й збережено у Sync · '+preferenceSummary(copy));
+  }
+  async function downloadPreferences(device,password,check){
+    // A read-only cursor also works when bookmark sync is disabled. Never advance
+    // the playback cursor, or keep a duplicate of the ciphertext in d.meta.
+    var cursor=0,rows=Object.create(null),page;
+    do{
+      check();
+      page=await api(device,'sync',{version:'1.1',cursor:cursor,items:[]});
+      check();
+      if(page.version!=='1.1'||!Array.isArray(page.items)||page.more&&!(page.cursor>cursor))throw Error('помилка обміну');
+      page.items.forEach(function(row){
+        if(preferenceRecord(row.key)&&!row.deleted)rows[row.key]=row;
+      });
+      cursor=page.cursor;
+    }while(page.more);
+    var head=rows['g:'+prefGroup],parts=[];
+    if(!head)throw Error('хмарної копії налаштувань ще немає');
+    if(head.format!=='sync-preferences-1'||!Number.isInteger(head.parts)||head.parts<1||head.parts>29)throw Error('невідомий формат копії');
+    for(var i=0;i<head.parts;i++){
+      var row=rows[prefPart+i];
+      if(!row||row.updated!==head.updated||typeof row.payload!=='string'||row.payload.length>5600)throw Error('неповна копія · повторіть обмін');
+      parts.push(row.payload);
+    }
+    return unpackPreferences(parts,password);
+  }
+  function preferenceMenu(){
+    var key=profile(),prev=L.Controller.enabled().name,path=key+':settings',auto=path+':auto',device=read(key);
+    function back(){L.Controller.toggle(prev);}
+    function check(){
+      if(key!==profile())throw Error('профіль змінено');
+    }
+    function connected(){
+      check();
+      var now=read(key);
+      if(!device||!now||device.token!==now.token||device.url!==now.url)throw Error('перевірте підключення Sync');
+    }
+    function failure(e){back();note(e.message||'помилка копіювання');}
+    function opt(title,run){return {title:title,run:run};}
+    function choose(title,items){
+      L.Select.show({title:title,items:items,onBack:back,onSelect:function(item){
+        try{check();return item.run();}catch(e){failure(e);}
+      }});
+    }
+    function confirm(copy,guard){
+      guard();checkPreferences(copy);
+      function applyCopy(plugins){
+        back();
+        return restorePreferences(copy,plugins,guard).catch(failure);
+      }
+      var options=[opt('Скасувати',back),opt('Відновити лише налаштування',function(){return applyCopy(false);})];
+      if(copy.plugins.length&&!S.get('parental_control',false)&&!(L.Account&&L.Account.Permit&&L.Account.Permit.child)){
+        options.push(opt('Відновити також список і стан плагінів',function(){
+          choose('Додати плагіни з довіреної копії? Після перезапуску вони зможуть виконувати код.',[
+            opt('Скасувати',back),opt('Довіряю цій копії · відновити',function(){return applyCopy(true);})
+          ]);
+        }));
+      }
+      choose(new Date(copy.created).toLocaleString()+' · '+preferenceSummary(copy),options);
+    }
+    function cloud(upload){
+      connected();preferenceCrypto();
+      function prompt(title,callback){
+        return L.Input.edit({title:title,value:'',password:true,nosave:true,free:true,confirmOnly:true,onCancel:back},function(value){
+          try{
+            connected();
+            if(!value)return back();
+            if(value.length<8)throw Error('пароль має містити щонайменше 8 символів');
+            return callback(value);
+          }catch(e){failure(e);}
+        });
+      }
+      async function transfer(password){
+        back();
+        if(transferring)return note('обмін налаштуваннями триває');
+        transferring=true;
+        try{
+          connected();
+          if(upload)await uploadPreferences(device,capturePreferences(),password,connected);
+          else confirm(await downloadPreferences(device,password,connected),connected);
+        }catch(e){failure(e);}
+        finally{transferring=false;}
+      }
+      if(!upload)return prompt('Пароль хмарної копії Sync',transfer);
+      choose('Замінити спільну копію на сервері Sync? Пароль не зберігається.',[
+        opt('Скасувати',back),opt('Зберегти зашифровану копію',function(){
+          return prompt('Новий пароль копії · мінімум 8 символів',function(password){
+            return prompt('Повторіть пароль копії',function(repeat){
+              if(password!==repeat)throw Error('паролі не збігаються');
+              return transfer(password);
+            });
+          });
+        })
+      ]);
+    }
+    var enabled=localStorage.getItem(auto)==='1';
+    choose('Налаштування Lampa та плагінів · Sync 1.7.3',[
+      opt('Зберегти на пристрої',function(){back();saveLocalPreferences(key,false);}),
+      opt('Відновити з пристрою',function(){
+        var copy=localStorage.getItem(path);
+        if(!copy)throw Error('локальної копії ще немає');
+        confirm(JSON.parse(copy),check);
+      }),
+      opt((enabled?'Вимкнути':'Увімкнути')+' автокопію на пристрої кожні 5 хв',function(){
+        back();
+        if(!enabled)saveLocalPreferences(key,true);
+        localStorage.setItem(auto,enabled?'0':'1');
+        note('локальну автокопію '+(enabled?'вимкнено':'увімкнено'));
+      }),
+      opt('Зберегти в хмарі Sync',function(){cloud(true);}),
+      opt('Відновити з хмари Sync',function(){return cloud(false);})
+    ]);
+  }
+  param('preferences','Налаштування Lampa та плагінів','button',preferenceMenu,
+    'Локальна копія або зашифрована копія на вашому Worker. Після відновлення перезапустіть Lampa.');
   function categories(){
     var k=profile(),prev=L.Controller.enabled().name;
     function back(){L.Controller.toggle(prev);}
@@ -1766,7 +2090,7 @@
     function option(title,run){return {title:String(title).replace(/[<>]/g,''),run:run};}
     function rows(prefix){
       var d=read(k);
-      return Object.keys(d.meta).filter(function(key){return key.indexOf(prefix)===0&&!d.meta[key].deleted;})
+      return Object.keys(d.meta).filter(function(key){return key.indexOf(prefix)===0&&!preferenceRecord(key)&&!d.meta[key].deleted;})
         .map(function(key){return d.meta[key];}).sort(function(a,b){return b.rank-a.rank;});
     }
     function title(c){return c.title||c.name||String(c.id);}
@@ -1849,6 +2173,11 @@
     localStorage.removeItem(k);note('локальну прив’язку видалено');
   });
   setInterval(function(){
+    var key=profile();
+    if(!playing&&!restoring&&localStorage.getItem(key+':settings:auto')==='1'){
+      try{saveLocalPreferences(key,true);}
+      catch(e){localStorage.removeItem(key+':settings:auto');note('автокопію вимкнено · '+e.message);}
+    }
     if(!playing&&setting('background')&&read(profile()))sync(false);
   },300000);
   param('background','Отримувати зміни кожні 5 хвилин','trigger',null,'Поки програвач закритий');
